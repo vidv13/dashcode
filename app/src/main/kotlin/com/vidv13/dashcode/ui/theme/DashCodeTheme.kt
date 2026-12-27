@@ -4,10 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.wear.compose.material3.MaterialTheme
 
 @Composable
-fun DashCodeTheme(
-    content: @Composable () -> Unit,
-) {
+fun DashCodeTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        content = content,
+        content = content
     )
 }

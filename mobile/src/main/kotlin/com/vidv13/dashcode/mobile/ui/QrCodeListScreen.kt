@@ -21,18 +21,23 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,37 +52,50 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.vidv13.dashcode.mobile.data.PhoneQrCode
-import com.vidv13.dashcode.mobile.util.detectCodeType
+import com.vidv13.dashcode.shared.CodeEntry
+import com.vidv13.dashcode.shared.QrEncoder
+import com.vidv13.dashcode.shared.detectCodeType
 import kotlin.math.roundToInt
 
 @Composable
-fun QrCodeListScreen(
-    modifier: Modifier = Modifier,
-    viewModel: QrCodeViewModel = hiltViewModel(),
-) {
+fun QrCodeListScreen(modifier: Modifier = Modifier, viewModel: QrCodeViewModel = hiltViewModel()) {
     val codes by viewModel.codes.collectAsStateWithLifecycle()
     var showAddDialog by remember { mutableStateOf(false) }
-    var codeToDelete by remember { mutableStateOf<PhoneQrCode?>(null) }
+    var codeToDelete by remember { mutableStateOf<CodeEntry?>(null) }
     val listState = rememberLazyListState()
     var draggedIndex by remember { mutableStateOf<Int?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
+    }
 
     Scaffold(
         modifier = modifier,
-        topBar = { TopAppBar(title = { Text("DashCode") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("DashCode") },
+                actions = {
+                    IconButton(onClick = viewModel::syncNow) {
+                        Icon(Icons.Default.Sync, contentDescription = "Sync to watch")
+                    }
+                }
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             FloatingActionButton(onClick = { showAddDialog = true }) {
                 Icon(Icons.Default.Add, contentDescription = "Add QR code")
             }
-        },
+        }
     ) { padding ->
         if (codes.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
-                contentAlignment = Alignment.Center,
+                contentAlignment = Alignment.Center
             ) {
                 Text("Tap + to add your first QR code")
             }
@@ -86,9 +104,9 @@ fun QrCodeListScreen(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
             ) {
-                itemsIndexed(codes, key = { _, code -> "${code.name}|${code.content}" }) { index, code ->
+                itemsIndexed(codes) { index, code ->
                     val isDragged = draggedIndex == index
                     CodeItem(
                         code = code,
@@ -114,7 +132,7 @@ fun QrCodeListScreen(
                             draggedIndex = null
                             dragOffsetY = 0f
                         },
-                        onLongClick = { codeToDelete = code },
+                        onLongClick = { codeToDelete = code }
                     )
                     HorizontalDivider()
                 }
@@ -128,7 +146,7 @@ fun QrCodeListScreen(
             onConfirm = { name, content ->
                 viewModel.addCode(name, content)
                 showAddDialog = false
-            },
+            }
         )
     }
 
@@ -139,7 +157,7 @@ fun QrCodeListScreen(
             onConfirm = {
                 viewModel.deleteCode(code)
                 codeToDelete = null
-            },
+            }
         )
     }
 }
@@ -147,12 +165,12 @@ fun QrCodeListScreen(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CodeItem(
-    code: PhoneQrCode,
+    code: CodeEntry,
     modifier: Modifier = Modifier,
     onDragStarted: () -> Unit,
     onDrag: (Float) -> Unit,
     onDragEnded: () -> Unit,
-    onLongClick: () -> Unit,
+    onLongClick: () -> Unit
 ) {
     val codeType = detectCodeType(code.content)
     val currentOnDragStarted by rememberUpdatedState(onDragStarted)
@@ -165,7 +183,7 @@ private fun CodeItem(
             .combinedClickable(onLongClick = onLongClick, onClick = {})
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Icon(
             imageVector = Icons.Default.DragHandle,
@@ -180,9 +198,9 @@ private fun CodeItem(
                             currentOnDrag(dragAmount.y)
                         },
                         onDragEnd = { currentOnDragEnded() },
-                        onDragCancel = { currentOnDragEnded() },
+                        onDragCancel = { currentOnDragEnded() }
                     )
-                },
+                }
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(text = code.name)
@@ -190,18 +208,16 @@ private fun CodeItem(
         }
         SuggestionChip(
             onClick = {},
-            label = { Text(codeType.label) },
+            label = { Text(codeType.label) }
         )
     }
 }
 
 @Composable
-private fun AddCodeDialog(
-    onDismiss: () -> Unit,
-    onConfirm: (name: String, content: String) -> Unit,
-) {
+private fun AddCodeDialog(onDismiss: () -> Unit, onConfirm: (name: String, content: String) -> Unit) {
     var name by remember { mutableStateOf("") }
     var content by remember { mutableStateOf("") }
+    val tooLong = remember(content) { content.isNotBlank() && QrEncoder.encode(content.trim()) == null }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -213,34 +229,33 @@ private fun AddCodeDialog(
                     onValueChange = { name = it },
                     label = { Text("Name (e.g. Gym card)") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = content,
                     onValueChange = { content = it },
                     label = { Text("QR content (text to encode)") },
-                    modifier = Modifier.fillMaxWidth(),
+                    isError = tooLong,
+                    supportingText = if (tooLong) ({ Text("Too long for a QR code") }) else null,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { if (name.isNotBlank() && content.isNotBlank()) onConfirm(name, content) },
+                onClick = { onConfirm(name, content) },
+                enabled = name.isNotBlank() && content.isNotBlank() && !tooLong
             ) { Text("Add") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
+        }
     )
 }
 
 @Composable
-private fun DeleteConfirmDialog(
-    name: String,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
+private fun DeleteConfirmDialog(name: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Delete \"$name\"?") },
@@ -250,6 +265,6 @@ private fun DeleteConfirmDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
+        }
     )
 }

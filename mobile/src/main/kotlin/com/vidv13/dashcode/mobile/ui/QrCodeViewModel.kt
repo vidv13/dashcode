@@ -1,65 +1,63 @@
 package com.vidv13.dashcode.mobile.ui
 
-import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.android.gms.wearable.PutDataMapRequest
-import com.google.android.gms.wearable.Wearable
-import com.vidv13.dashcode.mobile.data.PhoneQrCode
 import com.vidv13.dashcode.mobile.data.PhoneQrCodeStore
+import com.vidv13.dashcode.mobile.sync.SyncResult
+import com.vidv13.dashcode.mobile.sync.WatchSync
+import com.vidv13.dashcode.shared.CodeEntry
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 @HiltViewModel
-class QrCodeViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
-    private val store: PhoneQrCodeStore,
-) : ViewModel() {
+class QrCodeViewModel @Inject constructor(private val store: PhoneQrCodeStore, private val watchSync: WatchSync) :
+    ViewModel() {
 
-    val codes: StateFlow<List<PhoneQrCode>> = store.codes
+    val codes: StateFlow<List<CodeEntry>> = store.codes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun addCode(name: String, content: String) {
-        viewModelScope.launch {
-            val updated = codes.value + PhoneQrCode(name = name.trim(), content = content.trim())
-            store.save(updated)
-            syncToWatch(updated)
+    private val messageChannel = Channel<String>(Channel.CONFLATED)
+    val messages: Flow<String> = messageChannel.receiveAsFlow()
+
+    // Keeps syncs in the same order as edits, so an older list never lands last
+    private val mutex = Mutex()
+
+    fun addCode(name: String, content: String) = edit {
+        it + CodeEntry(name = name.trim(), content = content.trim())
+    }
+
+    fun deleteCode(code: CodeEntry) = edit { it - code }
+
+    fun reorderCodes(from: Int, to: Int) = edit { codes ->
+        if (from !in codes.indices || to !in codes.indices) {
+            codes
+        } else {
+            codes.toMutableList().apply { add(to, removeAt(from)) }
         }
     }
 
-    fun deleteCode(code: PhoneQrCode) {
+    fun syncNow() = edit { it }
+
+    private fun edit(transform: (List<CodeEntry>) -> List<CodeEntry>) {
         viewModelScope.launch {
-            val updated = codes.value - code
-            store.save(updated)
-            syncToWatch(updated)
+            val result = mutex.withLock { watchSync.send(store.update(transform)) }
+            messageChannel.trySend(result.message())
         }
     }
 
-    fun reorderCodes(from: Int, to: Int) {
-        viewModelScope.launch {
-            val current = codes.value.toMutableList()
-            if (from == to || from !in current.indices || to !in current.indices) return@launch
-            val item = current.removeAt(from)
-            current.add(to, item)
-            val updated = current.mapIndexed { index, code -> code.copy(sortOrder = index) }
-            store.save(updated)
-            syncToWatch(updated)
-        }
-    }
-
-    private suspend fun syncToWatch(codes: List<PhoneQrCode>) {
-        val request = PutDataMapRequest.create("/qr-codes").apply {
-            dataMap.putString("codes", Json.encodeToString(codes))
-            dataMap.putLong("timestamp", System.currentTimeMillis())
-        }.asPutDataRequest().setUrgent()
-        runCatching { Wearable.getDataClient(context).putDataItem(request).await() }
+    private fun SyncResult.message() = when (this) {
+        SyncResult.Sent -> "Sent to watch"
+        SyncResult.NoWatchConnected -> "No watch connected. Codes will sync when it reconnects."
+        SyncResult.WatchAppMissing -> "DashCode isn't installed on your watch yet"
+        SyncResult.Failed -> "Couldn't reach the watch service on this phone"
     }
 }

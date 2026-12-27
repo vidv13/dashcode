@@ -1,7 +1,6 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
-    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
     alias(libs.plugins.ktlint)
@@ -15,10 +14,11 @@ android {
         // Same applicationId as the watch app so Wearable Data Layer pairs them automatically
         applicationId = "com.vernonit.dashcode"
         minSdk = 26
-        targetSdk = libs.versions.targetSdk.get().toInt()
+        targetSdk = libs.versions.phoneTargetSdk.get().toInt()
+        // Play needs a unique versionCode per bundle: phone codes end in 0, watch codes end in 1
         versionCode = providers.exec {
             commandLine("git", "rev-list", "--count", "HEAD")
-        }.standardOutput.asText.get().trim().toInt()
+        }.standardOutput.asText.get().trim().toInt() * 10
         versionName = "0.1.0"
     }
 
@@ -40,7 +40,7 @@ android {
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
+                "proguard-rules.pro"
             )
             signingConfig = signingConfigs.getByName("release")
         }
@@ -48,6 +48,10 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
 
     packaging {
@@ -60,6 +64,8 @@ android {
 dependencies {
     val composeBom = platform(libs.compose.bom)
     implementation(composeBom)
+
+    implementation(project(":shared"))
 
     implementation(libs.core.ktx)
     implementation(libs.activity.compose)
@@ -80,7 +86,23 @@ dependencies {
 
     implementation(libs.datastore.preferences)
     implementation(libs.play.services.wearable)
-    implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
+
+    // Tests: JUnit 5, plus JUnit 4 via the vintage engine for Robolectric
+    testImplementation(composeBom)
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
+    testRuntimeOnly(libs.junit.vintage.engine)
+    testImplementation(libs.mockk)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
+}
+
+tasks.withType<Test> {
+    useJUnitPlatform()
+    maxHeapSize = "2g"
 }
