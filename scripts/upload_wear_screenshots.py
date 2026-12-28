@@ -1,0 +1,62 @@
+"""Adds the Wear OS screenshots to every Play store listing that has none, then prints the Wear OS release status."""
+
+import pathlib
+import sys
+
+from google.oauth2 import service_account
+from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
+from googleapiclient.http import MediaFileUpload
+
+PACKAGE = "com.vernonit.dashcode"
+IMAGE_TYPE = "wearScreenshots"
+
+
+def main(credentials_path, image_dir):
+    images = sorted(pathlib.Path(image_dir).glob("*.png"))
+    if not images:
+        sys.exit(f"No screenshots in {image_dir}")
+
+    credentials = service_account.Credentials.from_service_account_file(
+        credentials_path, scopes=["https://www.googleapis.com/auth/androidpublisher"]
+    )
+    edits = build("androidpublisher", "v3", credentials=credentials).edits()
+    edit = {"packageName": PACKAGE, "editId": edits.insert(packageName=PACKAGE, body={}).execute()["id"]}
+
+    listings = edits.listings().list(**edit).execute().get("listings", [])
+    if not listings:
+        sys.exit("The app has no store listing yet")
+
+    changed = False
+    for listing in listings:
+        target = {**edit, "language": listing["language"], "imageType": IMAGE_TYPE}
+        existing = edits.images().list(**target).execute().get("images", [])
+        if existing:
+            print(f"{listing['language']}: already has {len(existing)} Wear OS screenshots, left unchanged")
+        else:
+            for image in images:
+                media = MediaFileUpload(str(image), mimetype="image/png")
+                edits.images().upload(**target, media_body=media).execute()
+            changed = True
+            print(f"{listing['language']}: uploaded {len(images)} Wear OS screenshots")
+        text = listing.get("shortDescription", "") + listing.get("fullDescription", "")
+        print(f"{listing['language']}: description mentions Wear OS: {'wear os' in text.lower()}")
+
+    for track in edits.tracks().list(**edit).execute().get("tracks", []):
+        for release in track.get("releases", []):
+            print(f"track {track['track']}: {release.get('status')} {release.get('versionCodes', [])}")
+
+    if changed:
+        try:
+            edits.commit(**edit).execute()
+        except HttpError as error:
+            if error.resp.status == 403:
+                sys.exit(f"Play refused the change. Does the service account have 'Manage store presence'?\n{error}")
+            raise
+        print("Committed to Play")
+    else:
+        edits.delete(**edit).execute()
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])

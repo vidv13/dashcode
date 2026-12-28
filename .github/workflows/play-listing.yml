@@ -1,0 +1,27 @@
+name: Play listing
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['play/wear-screenshots/**', 'scripts/upload_wear_screenshots.py', '.github/workflows/play-listing.yml']
+
+permissions:
+  contents: read
+
+concurrency: play-listing
+
+jobs:
+  wear-screenshots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Upload Wear OS screenshots
+        env:
+          PLAY_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          echo "$PLAY_JSON" | base64 --decode > "$RUNNER_TEMP/play.json"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q google-api-python-client google-auth
+          "$RUNNER_TEMP/venv/bin/python" -u scripts/upload_wear_screenshots.py "$RUNNER_TEMP/play.json" play/wear-screenshots
