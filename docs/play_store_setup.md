@@ -26,6 +26,12 @@ exist. If one of them is `wear:qa`, set the repository variable `PLAY_WEAR_TRACK
 | `KEY_PASSWORD` | key password |
 | `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | `base64 -w 0 service-account.json` |
 
+## 3. Store listing
+
+The `Play listing` workflow adds `play/wear-screenshots` to every listing that has no Wear OS screenshots. The
+service account needs **Manage store presence** (Play Console → Users and permissions) as well as its release
+permissions. Without it the upload fails with `The caller does not have permission`.
+
 ## Installing without the Play Store
 
 Download `debug-apks` from any CI run. Uninstall DashCode from the phone and watch first: the two apps only

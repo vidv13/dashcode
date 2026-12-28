@@ -1,6 +1,7 @@
 # Play Store copy (en-US)
 
-Reference copy to paste into Play Console. CI uploads the screenshots only, not this text.
+Reference copy to paste into Play Console. CI uploads the screenshots only, not this text
+(see `docs/play_store_setup.md`).
 
 ## App name (max 30)
 
