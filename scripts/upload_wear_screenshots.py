@@ -12,6 +12,31 @@ PACKAGE = "com.vernonit.dashcode"
 IMAGE_TYPE = "wearScreenshots"
 
 
+def attempt(label, request):
+    try:
+        request.execute()
+        print(f"{label}: ok")
+        return True
+    except HttpError as error:
+        print(f"{label}: refused, {error.resp.status} {error.reason}")
+        return False
+
+
+def commit(edits, edit, email):
+    # The repository is public, so its logs must not show the full address
+    name, _, domain = email.partition("@")
+    print(f"Running as {name[:4]}***{name[-2:]}@{domain[:4]}***")
+
+    attempt("validate", edits.validate(**edit))
+    if attempt("commit", edits.commit(**edit)):
+        return
+    # Saves the change in Play Console without sending it for review
+    if attempt("commit without review", edits.commit(**edit, changesNotSentForReview=True)):
+        print("Send the change for review from Publishing overview in Play Console")
+        return
+    sys.exit("Play refused the change. Does this service account have 'Manage store presence'?")
+
+
 def main(credentials_path, image_dir):
     images = sorted(pathlib.Path(image_dir).glob("*.png"))
     if not images:
@@ -47,15 +72,12 @@ def main(credentials_path, image_dir):
             print(f"track {track['track']}: {release.get('status')} {release.get('versionCodes', [])}")
 
     if changed:
-        try:
-            edits.commit(**edit).execute()
-        except HttpError as error:
-            if error.resp.status == 403:
-                sys.exit(f"Play refused the change. Does the service account have 'Manage store presence'?\n{error}")
-            raise
+        commit(edits, edit, credentials.service_account_email)
         print("Committed to Play")
     else:
+        attempt("validate with no changes", edits.validate(**edit))
         edits.delete(**edit).execute()
+        print("Nothing to upload")
 
 
 if __name__ == "__main__":

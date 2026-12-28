@@ -91,6 +91,7 @@ shared/       — Plain Kotlin: sync payload format, QR encoding, code type dete
 Both share `applicationId = "com.vernonit.dashcode"` so the Wearable Data Layer pairs them automatically.
 
 Phone and watch bundles need different `versionCode`s (phone ends in 0, watch in 1) and different Play tracks.
+Both are derived from the commit count, as is `versionName` (`0.1.<commits>`), so every merge to `main` gets a new version.
 
 CI/CD: GitHub Actions → lint, tests and debug APKs on every push; on `main` also `bundleRelease` + Play upload
 (phone to `internal`, watch to `wear:internal`). Play Console setup: `docs/play_store_setup.md`.
