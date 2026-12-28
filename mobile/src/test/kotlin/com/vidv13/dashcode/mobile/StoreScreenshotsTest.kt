@@ -39,7 +39,7 @@ class StoreScreenshotsTest {
                 listOf(
                     CodeEntry("Gym", "https://example.com/member/12345"),
                     CodeEntry("Guest WiFi", "WIFI:T:WPA;S:Guest;P:example-password;;"),
-                    CodeEntry("Library", "2900012345678"),
+                    CodeEntry("Library", "2900012345678")
                 )
             }
         }
@@ -47,7 +47,7 @@ class StoreScreenshotsTest {
             store,
             object : WatchSync {
                 override suspend fun send(codes: List<CodeEntry>) = SyncResult.Sent
-            },
+            }
         )
         compose.setContent { MaterialTheme { QrCodeListScreen(viewModel = viewModel) } }
         compose.waitUntil(5_000) {
