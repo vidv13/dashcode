@@ -6,6 +6,10 @@ plugins {
     alias(libs.plugins.ktlint)
 }
 
+val commitCount = providers.exec {
+    commandLine("git", "rev-list", "--count", "HEAD")
+}.standardOutput.asText.get().trim().toInt()
+
 android {
     namespace = "com.vidv13.dashcode"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -15,10 +19,8 @@ android {
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.wearTargetSdk.get().toInt()
         // Play needs a unique versionCode per bundle: phone codes end in 0, watch codes end in 1
-        versionCode = providers.exec {
-            commandLine("git", "rev-list", "--count", "HEAD")
-        }.standardOutput.asText.get().trim().toInt() * 10 + 1
-        versionName = "0.1.0"
+        versionCode = commitCount * 10 + 1
+        versionName = "0.1.$commitCount"
     }
 
     signingConfigs {

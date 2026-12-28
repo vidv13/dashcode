@@ -3,7 +3,7 @@ name: Play listing
 on:
   workflow_dispatch:
   push:
-    branches: [main, claude/laughing-einstein-mtby1m]
+    branches: [main]
     paths: ['play/wear-screenshots/**', 'scripts/upload_wear_screenshots.py', '.github/workflows/play-listing.yml']
 
 permissions:
