@@ -1,2 +1,3 @@
 {"id":"int-7fa5641f","kind":"field_change","created_at":"2026-05-07T03:20:17.748202704Z","actor":"Claude","issue_id":"dashcode-svb","extra":{"field":"status","new_value":"closed","old_value":"open","reason":"Closed"}}
 {"id":"int-42c82013","kind":"field_change","created_at":"2026-12-27T21:52:27.909880606Z","actor":"Claude","issue_id":"dashcode-706","extra":{"field":"status","new_value":"closed","old_value":"open","reason":"Implemented; Play Console step tracked in dashcode-30x, hardware check in dashcode-yzm"}}
+{"id":"int-2dcda80f","kind":"field_change","created_at":"2026-12-28T02:51:30.319964756Z","actor":"Claude","issue_id":"dashcode-t3u","extra":{"field":"status","new_value":"closed","old_value":"open","reason":"Art and launcher icons done; manual upload to Play"}}
