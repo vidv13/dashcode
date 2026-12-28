@@ -75,7 +75,9 @@ def main(credentials_path, image_dir):
         commit(edits, edit, credentials.service_account_email)
         print("Committed to Play")
     else:
+        attempt("validate with no changes", edits.validate(**edit))
         edits.delete(**edit).execute()
+        print("Nothing to upload")
 
 
 if __name__ == "__main__":
