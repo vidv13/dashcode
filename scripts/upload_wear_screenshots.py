@@ -5,6 +5,7 @@ import sys
 
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
 from googleapiclient.http import MediaFileUpload
 
 PACKAGE = "com.vernonit.dashcode"
@@ -46,7 +47,12 @@ def main(credentials_path, image_dir):
             print(f"track {track['track']}: {release.get('status')} {release.get('versionCodes', [])}")
 
     if changed:
-        edits.commit(**edit).execute()
+        try:
+            edits.commit(**edit).execute()
+        except HttpError as error:
+            if error.resp.status == 403:
+                sys.exit(f"Play refused the change. Does the service account have 'Manage store presence'?\n{error}")
+            raise
         print("Committed to Play")
     else:
         edits.delete(**edit).execute()
