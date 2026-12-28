@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.google.android.gms.wearable.DataClient
+import com.google.android.gms.wearable.Wearable
 import com.vidv13.dashcode.data.QrCodeRepository
 import com.vidv13.dashcode.data.QrCodeRepositoryImpl
 import com.vidv13.dashcode.data.local.QrCodeDao
@@ -36,6 +38,9 @@ abstract class DatabaseModule {
             Room.databaseBuilder(context, QrCodeDatabase::class.java, "dashcode.db")
                 .addMigrations(MIGRATION_1_2)
                 .build()
+
+        @Provides
+        fun provideDataClient(@ApplicationContext context: Context): DataClient = Wearable.getDataClient(context)
 
         @Provides
         fun provideDao(db: QrCodeDatabase): QrCodeDao = db.qrCodeDao()

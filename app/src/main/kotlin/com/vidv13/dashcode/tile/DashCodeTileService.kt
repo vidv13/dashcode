@@ -6,9 +6,9 @@ import androidx.wear.protolayout.ColorBuilders.argb
 import androidx.wear.protolayout.DimensionBuilders
 import androidx.wear.protolayout.LayoutElementBuilders
 import androidx.wear.protolayout.ModifiersBuilders
+import androidx.wear.protolayout.ResourceBuilders
 import androidx.wear.protolayout.TimelineBuilders
 import androidx.wear.tiles.RequestBuilders
-import androidx.wear.protolayout.ResourceBuilders
 import androidx.wear.tiles.TileBuilders.Tile
 import androidx.wear.tiles.TileService
 import com.google.common.util.concurrent.ListenableFuture
@@ -36,25 +36,23 @@ class DashCodeTileService : TileService() {
         scope.cancel()
     }
 
-    override fun onTileRequest(requestParams: RequestBuilders.TileRequest): ListenableFuture<Tile> =
-        scope.future {
-            val code = repository.getAll().first().firstOrNull()
-            buildTile(code)
-        }
+    override fun onTileRequest(requestParams: RequestBuilders.TileRequest): ListenableFuture<Tile> = scope.future {
+        val code = repository.getAll().first().firstOrNull()
+        buildTile(code)
+    }
 
-    @Suppress("RETURN_TYPE_MISMATCH_ON_OVERRIDE")
-    override fun onTileResourcesRequest(requestParams: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> =
-        scope.future {
-            ResourceBuilders.Resources.Builder().setVersion("0").build()
-        }
+    override fun onTileResourcesRequest(
+        requestParams: RequestBuilders.ResourcesRequest
+    ): ListenableFuture<ResourceBuilders.Resources> = scope.future {
+        ResourceBuilders.Resources.Builder().setVersion("0").build()
+    }
 
     private fun buildTile(code: QrCode?): Tile {
         val codeName = code?.name ?: "No codes"
-        val codeId = code?.id ?: -1L
 
         val clickable = ModifiersBuilders.Clickable.Builder()
             .setId("open_qr")
-            .setOnClick(launchDetailAction(this, codeId))
+            .setOnClick(launchAppAction(this))
             .build()
 
         val layout = LayoutElementBuilders.Box.Builder()
@@ -67,9 +65,9 @@ class DashCodeTileService : TileService() {
                     .setBackground(
                         ModifiersBuilders.Background.Builder()
                             .setColor(argb(0xFF1B5E20.toInt()))
-                            .build(),
+                            .build()
                     )
-                    .build(),
+                    .build()
             )
             .addContent(
                 LayoutElementBuilders.Column.Builder()
@@ -81,9 +79,9 @@ class DashCodeTileService : TileService() {
                                 LayoutElementBuilders.FontStyle.Builder()
                                     .setSize(DimensionBuilders.sp(11f))
                                     .setColor(argb(0xFFA5D6A7.toInt()))
-                                    .build(),
+                                    .build()
                             )
-                            .build(),
+                            .build()
                     )
                     .addContent(
                         LayoutElementBuilders.Text.Builder()
@@ -93,11 +91,11 @@ class DashCodeTileService : TileService() {
                                 LayoutElementBuilders.FontStyle.Builder()
                                     .setSize(DimensionBuilders.sp(16f))
                                     .setColor(argb(0xFFFFFFFF.toInt()))
-                                    .build(),
+                                    .build()
                             )
-                            .build(),
+                            .build()
                     )
-                    .build(),
+                    .build()
             )
             .build()
 
@@ -112,20 +110,13 @@ class DashCodeTileService : TileService() {
             getUpdater(context).requestUpdate(DashCodeTileService::class.java)
         }
 
-        private fun launchDetailAction(context: Context, codeId: Long): ActionBuilders.Action =
-            ActionBuilders.LaunchAction.Builder()
-                .setAndroidActivity(
-                    ActionBuilders.AndroidActivity.Builder()
-                        .setClassName(MainActivity::class.java.name)
-                        .setPackageName(context.packageName)
-                        .addKeyToExtraMapping(
-                            MainActivity.EXTRA_CODE_ID,
-                            ActionBuilders.AndroidStringExtra.Builder()
-                                .setValue(codeId.toString())
-                                .build(),
-                        )
-                        .build(),
-                )
-                .build()
+        private fun launchAppAction(context: Context): ActionBuilders.Action = ActionBuilders.LaunchAction.Builder()
+            .setAndroidActivity(
+                ActionBuilders.AndroidActivity.Builder()
+                    .setClassName(MainActivity::class.java.name)
+                    .setPackageName(context.packageName)
+                    .build()
+            )
+            .build()
     }
 }

@@ -1,7 +1,6 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
-    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
     alias(libs.plugins.ktlint)
@@ -14,13 +13,12 @@ android {
     defaultConfig {
         applicationId = "com.vernonit.dashcode"
         minSdk = libs.versions.minSdk.get().toInt()
-        targetSdk = libs.versions.targetSdk.get().toInt()
+        targetSdk = libs.versions.wearTargetSdk.get().toInt()
+        // Play needs a unique versionCode per bundle: phone codes end in 0, watch codes end in 1
         versionCode = providers.exec {
             commandLine("git", "rev-list", "--count", "HEAD")
-        }.standardOutput.asText.get().trim().toInt()
+        }.standardOutput.asText.get().trim().toInt() * 10 + 1
         versionName = "0.1.0"
-
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -41,7 +39,7 @@ android {
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
+                "proguard-rules.pro"
             )
             signingConfig = signingConfigs.getByName("release")
         }
@@ -49,6 +47,10 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
 
     packaging {
@@ -62,7 +64,8 @@ dependencies {
     // Compose BOM
     val composeBom = platform(libs.compose.bom)
     implementation(composeBom)
-    androidTestImplementation(composeBom)
+
+    implementation(project(":shared"))
 
     // AndroidX Core
     implementation(libs.core.ktx)
@@ -81,7 +84,6 @@ dependencies {
     implementation(libs.wear)
     implementation(libs.wear.compose.material3)
     implementation(libs.wear.compose.foundation)
-    implementation(libs.wear.compose.navigation)
     implementation(libs.tiles)
     implementation(libs.protolayout.material)
     implementation(libs.kotlinx.coroutines.guava)
@@ -102,9 +104,6 @@ dependencies {
     // Images
     implementation(libs.coil.compose)
 
-    // QR Codes
-    implementation(libs.zxing.core)
-
     // Coroutines
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
@@ -114,22 +113,20 @@ dependencies {
     implementation(libs.play.services.auth)
     implementation(libs.play.services.wearable)
 
-    // Serialization
-    implementation(libs.kotlinx.serialization.json)
-
-    // Unit Testing
+    // Tests: JUnit 5, plus JUnit 4 via the vintage engine for Robolectric
+    testImplementation(composeBom)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
+    testRuntimeOnly(libs.junit.vintage.engine)
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
-
-    // Instrumented Testing
-    androidTestImplementation(libs.androidx.test.ext)
-    androidTestImplementation(libs.espresso.core)
-    androidTestImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
 }
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    maxHeapSize = "2g"
 }

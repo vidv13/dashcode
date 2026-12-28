@@ -63,7 +63,7 @@ bd close <id>         # Complete work
 ./gradlew :mobile:assembleDebug    # Build companion phone app
 ./gradlew :app:bundleRelease       # Release AAB (needs KEYSTORE_PATH/PASSWORD/KEY_ALIAS/KEY_PASSWORD env vars)
 ./gradlew :mobile:bundleRelease
-./gradlew testDebugUnitTest        # Unit tests (JUnit 5 / MockK)
+./gradlew testDebugUnitTest :shared:test  # Unit + Robolectric end-to-end tests
 ./gradlew lintDebug                # Android lint
 ./gradlew ktlintCheck              # Code style
 ./gradlew ktlintFormat             # Auto-fix style
@@ -75,20 +75,25 @@ DashCode is a **Wear OS QR catalog** with a minimal **companion phone app**.
 
 ```
 app/          — Wear OS watch app (Pixel Watch)
-  data/       — Room DB: QrCode entity (id, name, content)
-  sync/       — WearableListenerService: receives JSON from phone, replaces DB
-  ui/list/    — ScalingLazyColumn list of code names
-  ui/detail/  — Full-screen QR bitmap; FLAG_KEEP_SCREEN_ON
-  util/       — QrBitmapGenerator (ZXing → Bitmap)
+  data/       — Room DB: QrCode entity (id, name, content, sortOrder)
+  sync/       — QrCodeSyncService receives phone updates; CodeSyncer stores them and pulls on launch
+  tile/       — Tile that opens the app
+  ui/codes/   — HorizontalPager with one full-screen QR per page; FLAG_KEEP_SCREEN_ON; ambient mode
 
 mobile/       — Companion phone app
   data/       — DataStore: stores codes as JSON list
-  ui/         — LazyColumn + FAB add dialog; Sync button → DataClient.putDataItem
+  sync/       — WatchSync: DataClient.putDataItem, reports whether the watch app is installed
+  ui/         — LazyColumn + FAB add dialog; every edit syncs, plus a manual Sync button
+
+shared/       — Plain Kotlin: sync payload format, QR encoding, code type detection
 ```
 
 Both share `applicationId = "com.vernonit.dashcode"` so the Wearable Data Layer pairs them automatically.
 
-CI/CD: GitHub Actions → `assembleDebug` on PRs; `bundleRelease` + Play Store upload (internal track) on push to `main`.
+Phone and watch bundles need different `versionCode`s (phone ends in 0, watch in 1) and different Play tracks.
+
+CI/CD: GitHub Actions → lint, tests and debug APKs on every push; on `main` also `bundleRelease` + Play upload
+(phone to `internal`, watch to `wear:internal`). Play Console setup: `docs/play_store_setup.md`.
 
 ## Conventions & Patterns
 

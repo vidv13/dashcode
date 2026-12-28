@@ -1,47 +1,41 @@
 package com.vidv13.dashcode.data
 
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
 import com.vidv13.dashcode.data.local.QrCode
-import com.vidv13.dashcode.data.local.QrCodeDao
-import io.mockk.coEvery
-import io.mockk.coVerify
-import io.mockk.every
-import io.mockk.mockk
-import kotlinx.coroutines.flow.flowOf
+import com.vidv13.dashcode.data.local.QrCodeDatabase
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Test
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class QrCodeRepositoryImplTest {
 
-    private val dao: QrCodeDao = mockk(relaxed = true)
-    private val repo = QrCodeRepositoryImpl(dao)
+    private val db = Room.inMemoryDatabaseBuilder(
+        ApplicationProvider.getApplicationContext(),
+        QrCodeDatabase::class.java
+    ).build()
+    private val repo = QrCodeRepositoryImpl(db.qrCodeDao())
 
-    private val sampleCodes = listOf(
-        QrCode(id = 1, name = "Gym", content = "gym-content"),
-        QrCode(id = 2, name = "Daycare", content = "daycare-content"),
-    )
+    @After
+    fun tearDown() = db.close()
 
     @Test
-    fun `getAll delegates to dao`() = runTest {
-        every { dao.getAll() } returns flowOf(sampleCodes)
-        val result = repo.getAll().first()
-        assertEquals(sampleCodes, result)
+    fun `codes come back in the order chosen on the phone`() = runBlocking {
+        repo.replaceAll(listOf(code("B", 1), code("A", 0)))
+        assertEquals(listOf("A", "B"), repo.getAll().first().map { it.name })
     }
 
     @Test
-    fun `getById delegates to dao`() = runTest {
-        coEvery { dao.getById(1L) } returns sampleCodes[0]
-        val result = repo.getById(1L)
-        assertEquals(sampleCodes[0], result)
+    fun `replaceAll drops codes that were deleted on the phone`() = runBlocking {
+        repo.replaceAll(listOf(code("Old", 0), code("Kept", 1)))
+        repo.replaceAll(listOf(code("Kept", 0)))
+        assertEquals(listOf("Kept"), repo.getAll().first().map { it.name })
     }
 
-    @Test
-    fun `replaceAll deletes then inserts`() = runTest {
-        repo.replaceAll(sampleCodes)
-        coVerify(ordering = io.mockk.Ordering.ORDERED) {
-            dao.deleteAll()
-            dao.insertAll(sampleCodes)
-        }
-    }
+    private fun code(name: String, order: Int) = QrCode(name = name, content = "$name-content", sortOrder = order)
 }

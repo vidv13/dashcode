@@ -1,9 +1,11 @@
 [versions]
 # Android & Build
 agp = "9.0.1"
-compileSdk = "35"
+compileSdk = "36"
 minSdk = "30"
-targetSdk = "35"
+# Play minimums since 2026-08-31: Wear OS 35, phone 36
+wearTargetSdk = "35"
+phoneTargetSdk = "36"
 
 # Kotlin (must match AGP 9.0.1's embedded KGP)
 kotlin = "2.2.10"
@@ -53,8 +55,8 @@ ktlint-gradle = "14.2.0"
 # Testing
 junit-jupiter = "5.11.4"
 mockk = "1.13.16"
-androidx-test-ext = "1.2.1"
-espresso = "3.6.1"
+androidx-test-core = "1.6.1"
+robolectric = "4.16"
 
 [libraries]
 # AndroidX Core
@@ -74,7 +76,6 @@ compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 # Wear Compose
 wear-compose-material3 = { group = "androidx.wear.compose", name = "compose-material3", version.ref = "wear-compose-material3" }
 wear-compose-foundation = { group = "androidx.wear.compose", name = "compose-foundation", version.ref = "wear-compose" }
-wear-compose-navigation = { group = "androidx.wear.compose", name = "compose-navigation", version.ref = "wear-compose" }
 wear = { group = "androidx.wear", name = "wear", version.ref = "wear" }
 tiles = { group = "androidx.wear.tiles", name = "tiles", version.ref = "tiles" }
 protolayout-material = { group = "androidx.wear.protolayout", name = "protolayout-material", version.ref = "protolayout" }
@@ -114,8 +115,9 @@ junit-jupiter = { group = "org.junit.jupiter", name = "junit-jupiter", version.r
 junit-platform-launcher = { group = "org.junit.platform", name = "junit-platform-launcher" }
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
-androidx-test-ext = { group = "androidx.test.ext", name = "junit", version.ref = "androidx-test-ext" }
-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espresso" }
+junit-vintage-engine = { group = "org.junit.vintage", name = "junit-vintage-engine", version.ref = "junit-jupiter" }
+androidx-test-core = { group = "androidx.test", name = "core-ktx", version.ref = "androidx-test-core" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 
@@ -124,6 +126,7 @@ android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
