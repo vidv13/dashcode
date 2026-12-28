@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.vidv13.dashcode.mobile.data.PhoneQrCodeStore
+import com.vidv13.dashcode.mobile.scan.DeviceQrSource
 import com.vidv13.dashcode.mobile.sync.SyncResult
 import com.vidv13.dashcode.mobile.sync.WatchSync
 import com.vidv13.dashcode.mobile.ui.QrCodeListScreen
@@ -47,7 +48,8 @@ class StoreScreenshotsTest {
             store,
             object : WatchSync {
                 override suspend fun send(codes: List<CodeEntry>) = SyncResult.Sent
-            }
+            },
+            DeviceQrSource(ApplicationProvider.getApplicationContext())
         )
         compose.setContent { MaterialTheme { QrCodeListScreen(viewModel = viewModel) } }
         compose.waitUntil(5_000) {

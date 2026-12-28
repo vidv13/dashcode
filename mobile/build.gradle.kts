@@ -88,6 +88,7 @@ dependencies {
 
     implementation(libs.datastore.preferences)
     implementation(libs.play.services.wearable)
+    implementation(libs.play.services.code.scanner)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
 

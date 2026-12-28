@@ -1,5 +1,10 @@
 package com.vidv13.dashcode.mobile
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
@@ -15,11 +20,15 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.vidv13.dashcode.mobile.data.PhoneQrCodeStore
+import com.vidv13.dashcode.mobile.scan.DeviceQrSource
+import com.vidv13.dashcode.mobile.scan.QrResult
+import com.vidv13.dashcode.mobile.scan.QrSource
 import com.vidv13.dashcode.mobile.sync.SyncResult
 import com.vidv13.dashcode.mobile.sync.WatchSync
 import com.vidv13.dashcode.mobile.ui.QrCodeListScreen
 import com.vidv13.dashcode.mobile.ui.QrCodeViewModel
 import com.vidv13.dashcode.shared.CodeEntry
+import com.vidv13.dashcode.shared.QrEncoder
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -29,9 +38,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = android.app.Application::class)
 class ManageCodesOnPhoneTest {
 
@@ -49,12 +61,17 @@ class ManageCodesOnPhoneTest {
 
     private val watch = FakeWatch()
     private val store = PhoneQrCodeStore(ApplicationProvider.getApplicationContext())
+    private val realSource = DeviceQrSource(ApplicationProvider.getApplicationContext())
+    private var cameraResult: QrResult = QrResult.Cancelled
+    private val qrSource = object : QrSource by realSource {
+        override suspend fun fromCamera() = cameraResult
+    }
     private lateinit var viewModel: QrCodeViewModel
 
     @Before
     fun setUp() {
         runBlocking { store.update { emptyList() } }
-        viewModel = QrCodeViewModel(store, watch)
+        viewModel = QrCodeViewModel(store, watch, qrSource)
         compose.setContent {
             MaterialTheme { QrCodeListScreen(viewModel = viewModel) }
         }
@@ -104,15 +121,110 @@ class ManageCodesOnPhoneTest {
     }
 
     @Test
+    fun `a code scanned with the camera is sent to the watch unchanged`() {
+        cameraResult = QrResult.Found("ticket-42 ")
+        openDialog()
+        compose.onNodeWithText("Scan with camera").performClick()
+        waitForText("ticket-42 ")
+        enterName("Ticket")
+        compose.onNodeWithText("Add").performClick()
+        waitForWatchToHave(listOf(CodeEntry("Ticket", "ticket-42 ", 0)))
+    }
+
+    @Test
+    fun `cancelling or failing a scan keeps the dialog and what was typed`() {
+        fillDialog("Gym", "gym-1")
+        compose.onNodeWithText("Scan with camera").performClick()
+        waitForText("gym-1")
+        cameraResult = QrResult.Failed("Scanner problem")
+        compose.onNodeWithText("Scan with camera").performClick()
+        waitForText("Scanner problem")
+        waitForText("gym-1")
+    }
+
+    @Test
+    fun `a QR code inside a photo is read and sent to the watch`() {
+        val content = "https://example.com/pass?id=ABC-123&t=9"
+        openDialog()
+        viewModel.readImage(photoOf(content))
+        waitForText(content)
+        enterName("Pass")
+        compose.onNodeWithText("Add").performClick()
+        waitForWatchToHave(listOf(CodeEntry("Pass", content, 0)))
+    }
+
+    @Test
+    fun `a white on transparent or dark mode code is read`() {
+        openDialog()
+        viewModel.readImage(photoOf("inverted", dark = Color.WHITE, light = Color.BLACK))
+        waitForText("inverted")
+        viewModel.readImage(photoOf("see-through", light = Color.TRANSPARENT, background = Color.TRANSPARENT))
+        waitForText("see-through")
+    }
+
+    @Test
+    fun `an image without a QR code explains the problem`() {
+        openDialog()
+        viewModel.readImage(photoOf(null))
+        waitForText("No QR code found in that image")
+        viewModel.readImage(Uri.parse("file:///missing.png"))
+        waitForText("Couldn't open that image")
+    }
+
+    @Test
     fun `content too long for a QR code cannot be added`() {
         fillDialog("Essay", "a".repeat(3_000))
         compose.onNodeWithText("Too long for a QR code").assertExists()
         compose.onNodeWithText("Add").assertIsNotEnabled()
     }
 
-    private fun fillDialog(name: String, content: String) {
-        compose.onNodeWithContentDescription("Add QR code").performClick()
+    private fun photoOf(
+        content: String?,
+        dark: Int = Color.BLACK,
+        light: Int = Color.WHITE,
+        background: Int = Color.LTGRAY
+    ): Uri {
+        val photo = Bitmap.createBitmap(3000, 4000, Bitmap.Config.ARGB_8888).apply { eraseColor(background) }
+        val matrix = content?.let { QrEncoder.encode(it)!! }
+        if (matrix != null) {
+            val module = 30f
+            val canvas = Canvas(photo)
+            canvas.rotate(7f, 1500f, 2000f)
+            val paint = Paint().apply { color = light }
+            val left = 900f
+            val top = 1400f
+            val size = matrix.width * module
+            canvas.drawRect(
+                left - 4 * module,
+                top - 4 * module,
+                left + size + 4 * module,
+                top + size + 4 * module,
+                paint
+            )
+            paint.color = dark
+            for (x in 0 until matrix.width) {
+                for (y in 0 until matrix.height) {
+                    if (matrix[x, y]) {
+                        val px = left + x * module
+                        val py = top + y * module
+                        canvas.drawRect(px, py, px + module, py + module, paint)
+                    }
+                }
+            }
+        }
+        val file = File.createTempFile("photo", ".png")
+        file.outputStream().use { photo.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return Uri.fromFile(file)
+    }
+
+    private fun openDialog() = compose.onNodeWithContentDescription("Add QR code").performClick()
+
+    private fun enterName(name: String) =
         compose.onNode(hasSetTextAction() and hasText("Name", substring = true)).performTextInput(name)
+
+    private fun fillDialog(name: String, content: String) {
+        openDialog()
+        enterName(name)
         compose.onNode(hasSetTextAction() and hasText("QR content", substring = true)).performTextInput(content)
     }
 

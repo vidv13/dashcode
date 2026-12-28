@@ -48,6 +48,7 @@ kotlinx-serialization-json = "1.8.1"
 # Google
 play-services-auth = "21.3.0"
 play-services-wearable = "18.2.0"
+play-services-code-scanner = "16.1.0"
 
 # Code quality
 ktlint-gradle = "14.2.0"
@@ -109,6 +110,7 @@ kotlinx-coroutines-guava = { group = "org.jetbrains.kotlinx", name = "kotlinx-co
 # Google
 play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "play-services-auth" }
 play-services-wearable = { group = "com.google.android.gms", name = "play-services-wearable", version.ref = "play-services-wearable" }
+play-services-code-scanner = { group = "com.google.android.gms", name = "play-services-code-scanner", version.ref = "play-services-code-scanner" }
 
 # Testing
 junit-jupiter = { group = "org.junit.jupiter", name = "junit-jupiter", version.ref = "junit-jupiter" }
