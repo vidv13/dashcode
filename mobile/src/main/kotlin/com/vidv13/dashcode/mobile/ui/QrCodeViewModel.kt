@@ -1,26 +1,46 @@
 package com.vidv13.dashcode.mobile.ui
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vidv13.dashcode.mobile.data.PhoneQrCodeStore
+import com.vidv13.dashcode.mobile.scan.QrResult
+import com.vidv13.dashcode.mobile.scan.QrSource
 import com.vidv13.dashcode.mobile.sync.SyncResult
 import com.vidv13.dashcode.mobile.sync.WatchSync
 import com.vidv13.dashcode.shared.CodeEntry
+import com.vidv13.dashcode.shared.QrEncoder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
+data class Draft(
+    val name: String = "",
+    val content: String = "",
+    val scanned: Boolean = false,
+    val busy: Boolean = false,
+    val error: String? = null
+) {
+    val tooLong = content.isNotBlank() && QrEncoder.encode(content) == null
+    val canSave = name.isNotBlank() && content.isNotBlank() && !tooLong && !busy
+}
+
 @HiltViewModel
-class QrCodeViewModel @Inject constructor(private val store: PhoneQrCodeStore, private val watchSync: WatchSync) :
-    ViewModel() {
+class QrCodeViewModel @Inject constructor(
+    private val store: PhoneQrCodeStore,
+    private val watchSync: WatchSync,
+    private val qrSource: QrSource
+) : ViewModel() {
 
     val codes: StateFlow<List<CodeEntry>> = store.codes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -31,8 +51,49 @@ class QrCodeViewModel @Inject constructor(private val store: PhoneQrCodeStore, p
     // Keeps syncs in the same order as edits, so an older list never lands last
     private val mutex = Mutex()
 
+    // Lives here rather than in the dialog so it survives the trip to the camera or photo picker
+    private val _draft = MutableStateFlow<Draft?>(null)
+    val draft: StateFlow<Draft?> = _draft
+
+    fun startDraft() {
+        _draft.value = Draft()
+    }
+
+    fun discardDraft() {
+        _draft.value = null
+    }
+
+    fun setDraftName(name: String) = _draft.update { it?.copy(name = name) }
+
+    fun setDraftContent(content: String) = _draft.update { it?.copy(content = content, scanned = false, error = null) }
+
+    fun scanWithCamera() = fillDraft { qrSource.fromCamera() }
+
+    fun readImage(uri: Uri) = fillDraft { qrSource.fromImage(uri) }
+
+    fun saveDraft() {
+        val draft = _draft.value?.takeIf { it.canSave } ?: return
+        _draft.value = null
+        // Scanned content is kept exactly as is, so the watch shows the same data as the original code
+        addCode(draft.name, if (draft.scanned) draft.content else draft.content.trim())
+    }
+
+    private fun fillDraft(read: suspend () -> QrResult) {
+        viewModelScope.launch {
+            _draft.update { it?.copy(busy = true, error = null) }
+            val result = read()
+            _draft.update {
+                when (result) {
+                    is QrResult.Found -> it?.copy(content = result.content, scanned = true, busy = false)
+                    is QrResult.Failed -> it?.copy(error = result.message, busy = false)
+                    QrResult.Cancelled -> it?.copy(busy = false)
+                }
+            }
+        }
+    }
+
     fun addCode(name: String, content: String) = edit {
-        it + CodeEntry(name = name.trim(), content = content.trim())
+        it + CodeEntry(name = name.trim(), content = content)
     }
 
     fun deleteCode(code: CodeEntry) = edit { it - code }

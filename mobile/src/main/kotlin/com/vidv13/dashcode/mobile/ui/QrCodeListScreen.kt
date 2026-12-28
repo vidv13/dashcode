@@ -2,6 +2,10 @@
 
 package com.vidv13.dashcode.mobile.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -15,15 +19,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,14 +63,13 @@ import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vidv13.dashcode.shared.CodeEntry
-import com.vidv13.dashcode.shared.QrEncoder
 import com.vidv13.dashcode.shared.detectCodeType
 import kotlin.math.roundToInt
 
 @Composable
 fun QrCodeListScreen(modifier: Modifier = Modifier, viewModel: QrCodeViewModel = hiltViewModel()) {
     val codes by viewModel.codes.collectAsStateWithLifecycle()
-    var showAddDialog by remember { mutableStateOf(false) }
+    val draft by viewModel.draft.collectAsStateWithLifecycle()
     var codeToDelete by remember { mutableStateOf<CodeEntry?>(null) }
     val listState = rememberLazyListState()
     var draggedIndex by remember { mutableStateOf<Int?>(null) }
@@ -85,7 +94,7 @@ fun QrCodeListScreen(modifier: Modifier = Modifier, viewModel: QrCodeViewModel =
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            FloatingActionButton(onClick = { showAddDialog = true }) {
+            FloatingActionButton(onClick = viewModel::startDraft) {
                 Icon(Icons.Default.Add, contentDescription = "Add QR code")
             }
         }
@@ -140,15 +149,7 @@ fun QrCodeListScreen(modifier: Modifier = Modifier, viewModel: QrCodeViewModel =
         }
     }
 
-    if (showAddDialog) {
-        AddCodeDialog(
-            onDismiss = { showAddDialog = false },
-            onConfirm = { name, content ->
-                viewModel.addCode(name, content)
-                showAddDialog = false
-            }
-        )
-    }
+    draft?.let { AddCodeDialog(it, viewModel) }
 
     codeToDelete?.let { code ->
         DeleteConfirmDialog(
@@ -214,42 +215,60 @@ private fun CodeItem(
 }
 
 @Composable
-private fun AddCodeDialog(onDismiss: () -> Unit, onConfirm: (name: String, content: String) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var content by remember { mutableStateOf("") }
-    val tooLong = remember(content) { content.isNotBlank() && QrEncoder.encode(content.trim()) == null }
+private fun AddCodeDialog(draft: Draft, viewModel: QrCodeViewModel) {
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let(viewModel::readImage)
+    }
+    val problem = if (draft.tooLong) "Too long for a QR code" else draft.error
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = viewModel::discardDraft,
         title = { Text("Add QR code") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                FilledTonalButton(
+                    onClick = viewModel::scanWithCamera,
+                    enabled = !draft.busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.QrCodeScanner, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Scan with camera")
+                }
+                FilledTonalButton(
+                    onClick = { imagePicker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+                    enabled = !draft.busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Image, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Choose an image")
+                }
+                Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
+                    value = draft.name,
+                    onValueChange = viewModel::setDraftName,
                     label = { Text("Name (e.g. Gym card)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
-                    value = content,
-                    onValueChange = { content = it },
-                    label = { Text("QR content (text to encode)") },
-                    isError = tooLong,
-                    supportingText = if (tooLong) ({ Text("Too long for a QR code") }) else null,
+                    value = draft.content,
+                    onValueChange = viewModel::setDraftContent,
+                    label = { Text("QR content") },
+                    isError = problem != null,
+                    supportingText = { Text(problem ?: "Filled in when you scan, or type your own") },
+                    maxLines = 4,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = { onConfirm(name, content) },
-                enabled = name.isNotBlank() && content.isNotBlank() && !tooLong
-            ) { Text("Add") }
+            TextButton(onClick = viewModel::saveDraft, enabled = draft.canSave) { Text("Add") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = viewModel::discardDraft) { Text("Cancel") }
         }
     )
 }

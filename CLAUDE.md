@@ -82,10 +82,11 @@ app/          — Wear OS watch app (Pixel Watch)
 
 mobile/       — Companion phone app
   data/       — DataStore: stores codes as JSON list
+  scan/       — QrSource: reads a QR code from the camera (Play services scanner) or an image (ZXing)
   sync/       — WatchSync: DataClient.putDataItem, reports whether the watch app is installed
   ui/         — LazyColumn + FAB add dialog; every edit syncs, plus a manual Sync button
 
-shared/       — Plain Kotlin: sync payload format, QR encoding, code type detection
+shared/       — Plain Kotlin: sync payload format, QR encoding and decoding, code type detection
 ```
 
 Both share `applicationId = "com.vernonit.dashcode"` so the Wearable Data Layer pairs them automatically.
