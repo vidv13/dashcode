@@ -22,7 +22,7 @@ class DataLayerWatchSync @Inject constructor(@ApplicationContext private val con
 
     override suspend fun send(codes: List<CodeEntry>): SyncResult = try {
         val request = PutDataMapRequest.create(SyncContract.DATA_PATH).apply {
-            dataMap.putString(SyncContract.KEY_CODES, SyncContract.encode(codes))
+            dataMap.putString(SyncContract.KEY_CODES, SyncContract.encodeForWatch(codes))
             dataMap.putLong(SyncContract.KEY_TIMESTAMP, System.currentTimeMillis())
         }.asPutDataRequest().setUrgent()
         Wearable.getDataClient(context).putDataItem(request).await()

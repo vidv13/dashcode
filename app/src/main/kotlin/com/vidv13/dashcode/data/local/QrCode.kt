@@ -8,5 +8,6 @@ data class QrCode(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val content: String,
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
+    val icon: String? = null
 )

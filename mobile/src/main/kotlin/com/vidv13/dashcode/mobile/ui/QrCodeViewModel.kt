@@ -28,6 +28,7 @@ data class Draft(
     val name: String = "",
     val content: String = "",
     val scanned: Boolean = false,
+    val icon: String? = null,
     val busy: Boolean = false,
     val error: String? = null
 ) {
@@ -65,7 +66,11 @@ class QrCodeViewModel @Inject constructor(
 
     fun setDraftName(name: String) = _draft.update { it?.copy(name = name) }
 
-    fun setDraftContent(content: String) = _draft.update { it?.copy(content = content, scanned = false, error = null) }
+    fun setDraftContent(content: String) = _draft.update {
+        it?.copy(content = content, scanned = false, icon = null, error = null)
+    }
+
+    fun removeDraftIcon() = _draft.update { it?.copy(icon = null) }
 
     fun scanWithCamera() = fillDraft { qrSource.fromCamera() }
 
@@ -75,7 +80,7 @@ class QrCodeViewModel @Inject constructor(
         val draft = _draft.value?.takeIf { it.canSave } ?: return
         _draft.value = null
         // Scanned content is kept exactly as is, so the watch shows the same data as the original code
-        addCode(draft.name, if (draft.scanned) draft.content else draft.content.trim())
+        addCode(draft.name, if (draft.scanned) draft.content else draft.content.trim(), draft.icon)
     }
 
     private fun fillDraft(read: suspend () -> QrResult) {
@@ -84,7 +89,12 @@ class QrCodeViewModel @Inject constructor(
             val result = read()
             _draft.update {
                 when (result) {
-                    is QrResult.Found -> it?.copy(content = result.content, scanned = true, busy = false)
+                    is QrResult.Found -> it?.copy(
+                        content = result.content,
+                        scanned = true,
+                        icon = result.icon,
+                        busy = false
+                    )
                     is QrResult.Failed -> it?.copy(error = result.message, busy = false)
                     QrResult.Cancelled -> it?.copy(busy = false)
                 }
@@ -92,8 +102,8 @@ class QrCodeViewModel @Inject constructor(
         }
     }
 
-    fun addCode(name: String, content: String) = edit {
-        it + CodeEntry(name = name.trim(), content = content)
+    fun addCode(name: String, content: String, icon: String? = null) = edit {
+        it + CodeEntry(name = name.trim(), content = content, icon = icon)
     }
 
     fun deleteCode(code: CodeEntry) = edit { it - code }

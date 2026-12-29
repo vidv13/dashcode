@@ -34,7 +34,9 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.Base64
 import kotlin.math.hypot
 
 /** Runs the real watch app: phone payload -> database -> screen pixels -> QR scanner. */
@@ -103,9 +105,35 @@ class ShowCodesOnWatchTest {
     }
 
     @Test
+    fun `a code with an icon is scannable, also in ambient mode`() {
+        phoneSends(CodeEntry("Pass", "1234567890", 0, icon()))
+        waitForCode("Pass")
+        assertEquals("1234567890", scanScreen("icon"))
+        assertEquals(Color.rgb(255, 196, 37), drawScreen().run { getPixel(width / 2 - 20, height / 2) })
+        compose.runOnUiThread { WearableActivityController.current.enterAmbient() }
+        assertEquals("1234567890", scanScreen("icon-ambient"))
+    }
+
+    @Test
+    fun `a broken icon still shows the code`() {
+        phoneSends(CodeEntry("Pass", "1234567890", 0, "not an image!"))
+        waitForCode("Pass")
+        assertEquals("1234567890", scanScreen("broken-icon"))
+    }
+
+    @Test
     fun `content too long for a QR code shows a message instead of crashing`() {
         phoneSends(CodeEntry("Essay", "a".repeat(3_000)))
         waitForText("too long")
+    }
+
+    private fun icon(): String {
+        val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.rgb(255, 196, 37))
+        val paint = android.graphics.Paint().apply { color = Color.BLUE }
+        android.graphics.Canvas(bitmap).drawCircle(48f, 48f, 16f, paint)
+        val bytes = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return Base64.getEncoder().encodeToString(bytes.toByteArray())
     }
 
     // Destroys the service right after delivery, as Play services does

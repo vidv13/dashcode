@@ -75,7 +75,7 @@ DashCode is a **Wear OS QR catalog** with a minimal **companion phone app**.
 
 ```
 app/          — Wear OS watch app (Pixel Watch)
-  data/       — Room DB: QrCode entity (id, name, content, sortOrder)
+  data/       — Room DB: QrCode entity (id, name, content, sortOrder, icon)
   sync/       — QrCodeSyncService receives phone updates; CodeSyncer stores them and pulls on launch
   tile/       — Tile that opens the app
   ui/codes/   — HorizontalPager with one full-screen QR per page; FLAG_KEEP_SCREEN_ON; ambient mode
@@ -86,7 +86,7 @@ mobile/       — Companion phone app
   sync/       — WatchSync: DataClient.putDataItem, reports whether the watch app is installed
   ui/         — LazyColumn + FAB add dialog; every edit syncs, plus a manual Sync button
 
-shared/       — Plain Kotlin: sync payload format, QR encoding and decoding, code type detection
+shared/       — Plain Kotlin: sync payload format, QR encoding and decoding, centre icon extraction, code type detection
 ```
 
 Both share `applicationId = "com.vernonit.dashcode"` so the Wearable Data Layer pairs them automatically.

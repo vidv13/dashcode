@@ -41,9 +41,10 @@ GOOD FOR
 
 No account needed. No ads.
 
-DashCode redraws each QR code from its content, so it may look different from the original but holds the same information. It doesn't support other barcode types. You need a phone with DashCode installed to add codes to your watch.
+DashCode redraws each QR code from its content, so it may look different from the original but holds the same information. If you add a code from an image, a picture in the middle of it is kept when the code still scans well with it. It doesn't support other barcode types. You need a phone with DashCode installed to add codes to your watch.
 
 ## Release notes (max 500)
 
 • Add a code by scanning it with your phone's camera
-• Add a code from a photo or screenshot
+• Add a code from a photo or screenshot, and keep the icon in its middle
+• Codes on the watch cope better with glare

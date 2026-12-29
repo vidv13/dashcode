@@ -12,18 +12,22 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.vidv13.dashcode.shared.QrDecoder
+import com.vidv13.dashcode.shared.QrEncoder
+import com.vidv13.dashcode.shared.QrIconFinder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.util.Base64
 import javax.inject.Inject
 import kotlin.math.max
 
 sealed interface QrResult {
-    data class Found(val content: String) : QrResult
+    data class Found(val content: String, val icon: String? = null) : QrResult
     data class Failed(val message: String) : QrResult
     data object Cancelled : QrResult
 }
@@ -58,8 +62,8 @@ class DeviceQrSource @Inject constructor(@ApplicationContext private val context
         try {
             val original = load(uri)
             // Large photos often decode only once scaled down, small codes only at full size
-            val content = sequenceOf(1600, 800, 3200).firstNotNullOfOrNull { decode(original, it) }
-            if (content.isNullOrBlank()) QrResult.Failed("No QR code found in that image") else QrResult.Found(content)
+            val found = sequenceOf(1600, 800, 3200).firstNotNullOfOrNull { decode(original, it) }
+            if (found == null || found.content.isBlank()) QrResult.Failed("No QR code found in that image") else found
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -80,7 +84,7 @@ class DeviceQrSource @Inject constructor(@ApplicationContext private val context
     private fun open(uri: Uri): InputStream =
         context.contentResolver.openInputStream(uri) ?: throw IOException("Image is not available")
 
-    private fun decode(original: Bitmap, maxSize: Int): String? {
+    private fun decode(original: Bitmap, maxSize: Int): QrResult.Found? {
         val scale = minOf(1f, maxSize.toFloat() / max(original.width, original.height))
         val width = max(1, (original.width * scale).toInt())
         val height = max(1, (original.height * scale).toInt())
@@ -92,7 +96,23 @@ class DeviceQrSource @Inject constructor(@ApplicationContext private val context
         }
         val pixels = IntArray(width * height)
         bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-        return QrDecoder.decode(pixels, width, height)
+        return QrDecoder.decode(pixels, width, height)?.let {
+            QrResult.Found(it, findIcon(it, pixels, width, height))
+        }
+    }
+
+    // The code matters more than its icon, so any trouble here just leaves the icon out
+    private fun findIcon(content: String, pixels: IntArray, width: Int, height: Int): String? = try {
+        QrIconFinder.find(pixels, width, height)
+            ?.takeIf { QrEncoder.encodeWithIcon(content, it.width, it.height) != null }
+            ?.let { icon ->
+                val bitmap = Bitmap.createBitmap(icon.pixels, icon.width, icon.height, Bitmap.Config.ARGB_8888)
+                val bytes = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                Base64.getEncoder().encodeToString(bytes.toByteArray())
+            }
+    } catch (e: Exception) {
+        Log.w(TAG, "Could not read the icon", e)
+        null
     }
 
     private companion object {

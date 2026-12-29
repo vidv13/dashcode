@@ -1,6 +1,7 @@
 package com.vidv13.dashcode.mobile
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -32,6 +33,8 @@ import com.vidv13.dashcode.shared.QrEncoder
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -40,6 +43,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
@@ -163,6 +167,44 @@ class ManageCodesOnPhoneTest {
     }
 
     @Test
+    fun `the icon in the middle of a code is kept, or removed on request`() {
+        openDialog()
+        viewModel.readImage(photoOf("1234567890", icon = Color.rgb(255, 196, 37)))
+        waitForText("1234567890")
+        val icon = viewModel.draft.value!!.icon!!
+        val bytes = Base64.getDecoder().decode(icon)
+        val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        assertEquals(96, image.width)
+        assertEquals(96, image.height)
+        val center = image.getPixel(20, 48)
+        assertTrue(Color.red(center) > 240 && Color.blue(center) < 60)
+
+        enterName("Pass")
+        compose.onNodeWithText("Add").performClick()
+        waitForWatchToHave(listOf(CodeEntry("Pass", "1234567890", 0, icon)))
+
+        openDialog()
+        viewModel.readImage(photoOf("1234567890", icon = Color.rgb(255, 196, 37)))
+        waitForText("1234567890")
+        viewModel.removeDraftIcon()
+        assertNull(viewModel.draft.value!!.icon)
+    }
+
+    @Test
+    fun `a code without an icon does not get one`() {
+        openDialog()
+        listOf(
+            "1234567890",
+            "https://example.com/pass?id=ABC-123&t=9",
+            "WIFI:T:WPA;S:Cafe Reseau;P:a-long-password-0123456789;;"
+        ).forEach { content ->
+            viewModel.readImage(photoOf(content))
+            waitForText(content)
+            assertNull(viewModel.draft.value!!.icon)
+        }
+    }
+
+    @Test
     fun `an image without a QR code explains the problem`() {
         openDialog()
         viewModel.readImage(photoOf(null))
@@ -182,7 +224,8 @@ class ManageCodesOnPhoneTest {
         content: String?,
         dark: Int = Color.BLACK,
         light: Int = Color.WHITE,
-        background: Int = Color.LTGRAY
+        background: Int = Color.LTGRAY,
+        icon: Int? = null
     ): Uri {
         val photo = Bitmap.createBitmap(3000, 4000, Bitmap.Config.ARGB_8888).apply { eraseColor(background) }
         val matrix = content?.let { QrEncoder.encode(it)!! }
@@ -211,6 +254,21 @@ class ManageCodesOnPhoneTest {
                     }
                 }
             }
+        }
+        if (matrix != null && icon != null) {
+            val canvas = Canvas(photo)
+            canvas.rotate(7f, 1500f, 2000f)
+            val middle = matrix.width * 15f
+            canvas.drawRect(
+                825f + middle,
+                1325f + middle,
+                975f + middle,
+                1475f + middle,
+                Paint().apply {
+                    color = icon
+                }
+            )
+            canvas.drawCircle(900f + middle, 1400f + middle, 30f, Paint().apply { color = Color.BLUE })
         }
         val file = File.createTempFile("photo", ".png")
         file.outputStream().use { photo.compress(Bitmap.CompressFormat.PNG, 100, it) }

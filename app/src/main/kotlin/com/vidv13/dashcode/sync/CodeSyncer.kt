@@ -61,7 +61,7 @@ class CodeSyncer @Inject constructor(
             return
         }
         repository.replaceAll(
-            codes.map { QrCode(name = it.name, content = it.content, sortOrder = it.sortOrder) }
+            codes.map { QrCode(name = it.name, content = it.content, sortOrder = it.sortOrder, icon = it.icon) }
         )
         lastApplied = dataMap.getLong(SyncContract.KEY_TIMESTAMP)
         DashCodeTileService.requestUpdate(context)
