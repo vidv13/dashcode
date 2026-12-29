@@ -108,4 +108,10 @@ dependencies {
 tasks.withType<Test> {
     useJUnitPlatform()
     maxHeapSize = "2g"
+    // Google's mirror of Maven Central, which rate limits CI machines
+    systemProperty("robolectric.dependency.repo.id", "google-maven-central")
+    systemProperty(
+        "robolectric.dependency.repo.url",
+        "https://maven-central.storage-download.googleapis.com/maven2"
+    )
 }
