@@ -27,6 +27,13 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      # Robolectric downloads these while tests run and fails every test if the download does
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
+
       - name: Lint
         run: ./gradlew ktlintCheck lintDebug --stacktrace
 
@@ -92,21 +99,15 @@ jobs:
           ! grep -A1 -E '^com\.google\.mlkit\..*Registrar:$' mobile/build/outputs/mapping/release/usage.txt | grep -F 'void <init>()'
 
       - name: Upload phone app to Play (internal testing)
-        uses: r0adkll/upload-google-play@v1.1.5
+        uses: ./.github/actions/upload-to-play
         with:
-          serviceAccountJson: ${{ runner.temp }}/play-service-account.json
-          packageName: com.vernonit.dashcode
-          releaseFiles: mobile/build/outputs/bundle/release/mobile-release.aab
-          tracks: internal
-          status: completed
+          bundle: mobile/build/outputs/bundle/release/mobile-release.aab
+          track: internal
 
       # Play only delivers Wear bundles from the separate Wear OS track. If this step reports
       # "Track(s) could not be found", see docs/play_store_setup.md.
       - name: Upload watch app to Play (Wear OS internal testing)
-        uses: r0adkll/upload-google-play@v1.1.5
+        uses: ./.github/actions/upload-to-play
         with:
-          serviceAccountJson: ${{ runner.temp }}/play-service-account.json
-          packageName: com.vernonit.dashcode
-          releaseFiles: app/build/outputs/bundle/release/app-release.aab
-          tracks: ${{ vars.PLAY_WEAR_TRACK || 'wear:internal' }}
-          status: completed
+          bundle: app/build/outputs/bundle/release/app-release.aab
+          track: ${{ vars.PLAY_WEAR_TRACK || 'wear:internal' }}
