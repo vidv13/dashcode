@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
 import android.util.Log
+import com.google.android.gms.tasks.Task
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -40,12 +41,13 @@ class DeviceQrSource @Inject constructor(@ApplicationContext private val context
             .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
             .enableAutoZoom()
             .build()
-        val task = GmsBarcodeScanning.getClient(context, options).startScan()
+        var task: Task<Barcode>? = null
         return try {
+            task = GmsBarcodeScanning.getClient(context, options).startScan()
             val content = task.await().rawValue
             if (content.isNullOrBlank()) QrResult.Failed("That QR code has no text in it") else QrResult.Found(content)
         } catch (e: CancellationException) {
-            if (task.isCanceled) QrResult.Cancelled else throw e
+            if (task?.isCanceled == true) QrResult.Cancelled else throw e
         } catch (e: Exception) {
             Log.w(TAG, "Camera scan failed", e)
             QrResult.Failed("The scanner isn't ready. Try again in a minute, or use an image.")

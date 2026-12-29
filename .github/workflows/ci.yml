@@ -87,6 +87,10 @@ jobs:
       - name: Check the watch capability survived resource shrinking
         run: unzip -p app/build/outputs/bundle/release/app-release.aab base/resources.pb | grep -aq dashcode_watch
 
+      - name: Check the QR scanner's constructors survived code shrinking
+        run: |
+          ! grep -A1 -E '^com\.google\.mlkit\..*Registrar:$' mobile/build/outputs/mapping/release/usage.txt | grep -F 'void <init>()'
+
       - name: Upload phone app to Play (internal testing)
         uses: r0adkll/upload-google-play@v1.1.5
         with:
