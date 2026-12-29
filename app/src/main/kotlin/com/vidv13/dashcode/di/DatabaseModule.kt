@@ -24,6 +24,12 @@ private val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+private val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE qr_codes ADD COLUMN icon TEXT")
+    }
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class DatabaseModule {
@@ -36,7 +42,7 @@ abstract class DatabaseModule {
         @Singleton
         fun provideDatabase(@ApplicationContext context: Context): QrCodeDatabase =
             Room.databaseBuilder(context, QrCodeDatabase::class.java, "dashcode.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
 
         @Provides

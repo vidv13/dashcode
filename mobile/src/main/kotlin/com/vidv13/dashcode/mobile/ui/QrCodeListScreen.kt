@@ -2,11 +2,16 @@
 
 package com.vidv13.dashcode.mobile.ui
 
+import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.asImageBitmap
+import java.util.Base64
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
@@ -262,6 +267,7 @@ private fun AddCodeDialog(draft: Draft, viewModel: QrCodeViewModel) {
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth()
                 )
+                draft.icon?.let { DraftIcon(it, onRemove = viewModel::removeDraftIcon) }
             }
         },
         confirmButton = {
@@ -271,6 +277,20 @@ private fun AddCodeDialog(draft: Draft, viewModel: QrCodeViewModel) {
             TextButton(onClick = viewModel::discardDraft) { Text("Cancel") }
         }
     )
+}
+
+@Composable
+private fun DraftIcon(icon: String, onRemove: () -> Unit) {
+    val image = remember(icon) {
+        val bytes = Base64.getDecoder().decode(icon)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    } ?: return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Image(bitmap = image, contentDescription = "Icon from the image", modifier = Modifier.size(40.dp))
+        Spacer(Modifier.width(12.dp))
+        Text("Shown in the code", modifier = Modifier.weight(1f))
+        TextButton(onClick = onRemove) { Text("Remove") }
+    }
 }
 
 @Composable
