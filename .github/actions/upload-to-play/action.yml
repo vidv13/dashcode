@@ -1,0 +1,60 @@
+name: Upload to Play
+description: Uploads a bundle to a Play testing track, retrying because Play's API has short outages
+
+inputs:
+  bundle:
+    description: Path of the release AAB
+    required: true
+  track:
+    description: Play track to release to
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: First attempt
+      id: first
+      continue-on-error: true
+      uses: r0adkll/upload-google-play@v1.1.5
+      with:
+        serviceAccountJson: ${{ runner.temp }}/play-service-account.json
+        packageName: com.vernonit.dashcode
+        releaseFiles: ${{ inputs.bundle }}
+        tracks: ${{ inputs.track }}
+        status: completed
+
+    - name: Wait 1 minute
+      if: steps.first.outcome == 'failure'
+      shell: bash
+      run: |
+        echo "::warning::Play upload failed, retrying in 1 minute"
+        sleep 60
+
+    - name: Second attempt
+      id: second
+      if: steps.first.outcome == 'failure'
+      continue-on-error: true
+      uses: r0adkll/upload-google-play@v1.1.5
+      with:
+        serviceAccountJson: ${{ runner.temp }}/play-service-account.json
+        packageName: com.vernonit.dashcode
+        releaseFiles: ${{ inputs.bundle }}
+        tracks: ${{ inputs.track }}
+        status: completed
+
+    - name: Wait 5 minutes
+      if: steps.second.outcome == 'failure'
+      shell: bash
+      run: |
+        echo "::warning::Play upload failed again, last try in 5 minutes"
+        sleep 300
+
+    - name: Last attempt
+      if: steps.second.outcome == 'failure'
+      uses: r0adkll/upload-google-play@v1.1.5
+      with:
+        serviceAccountJson: ${{ runner.temp }}/play-service-account.json
+        packageName: com.vernonit.dashcode
+        releaseFiles: ${{ inputs.bundle }}
+        tracks: ${{ inputs.track }}
+        status: completed
