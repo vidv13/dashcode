@@ -2,5 +2,6 @@
 <resources>
     <string-array name="android_wear_capabilities">
         <item>dashcode_watch</item>
+        <item>dashcode_watch_icons</item>
     </string-array>
 </resources>

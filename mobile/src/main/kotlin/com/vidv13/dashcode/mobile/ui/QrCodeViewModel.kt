@@ -30,8 +30,10 @@ data class Draft(
     val scanned: Boolean = false,
     val icon: String? = null,
     val busy: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    val editing: CodeEntry? = null
 ) {
+    val contentEditable = editing?.contentEditable ?: true
     val tooLong = content.isNotBlank() && QrEncoder.encode(content) == null
     val canSave = name.isNotBlank() && content.isNotBlank() && !tooLong && !busy
 }
@@ -60,6 +62,16 @@ class QrCodeViewModel @Inject constructor(
         _draft.value = Draft()
     }
 
+    fun startEditing(code: CodeEntry) {
+        _draft.value = Draft(
+            name = code.name,
+            content = code.content,
+            scanned = !code.contentEditable,
+            icon = code.icon,
+            editing = code
+        )
+    }
+
     fun discardDraft() {
         _draft.value = null
     }
@@ -80,7 +92,17 @@ class QrCodeViewModel @Inject constructor(
         val draft = _draft.value?.takeIf { it.canSave } ?: return
         _draft.value = null
         // Scanned content is kept exactly as is, so the watch shows the same data as the original code
-        addCode(draft.name, if (draft.scanned) draft.content else draft.content.trim(), draft.icon)
+        val saved = CodeEntry(
+            name = draft.name.trim(),
+            content = if (draft.scanned) draft.content else draft.content.trim(),
+            icon = draft.icon,
+            scanned = draft.scanned
+        )
+        if (draft.editing == null) {
+            edit { it + saved }
+        } else {
+            edit { codes -> codes.map { if (it == draft.editing) saved else it } }
+        }
     }
 
     private fun fillDraft(read: suspend () -> QrResult) {
@@ -102,8 +124,8 @@ class QrCodeViewModel @Inject constructor(
         }
     }
 
-    fun addCode(name: String, content: String, icon: String? = null) = edit {
-        it + CodeEntry(name = name.trim(), content = content, icon = icon)
+    fun addCode(name: String, content: String) = edit {
+        it + CodeEntry(name = name.trim(), content = content)
     }
 
     fun deleteCode(code: CodeEntry) = edit { it - code }
@@ -129,6 +151,7 @@ class QrCodeViewModel @Inject constructor(
         SyncResult.Sent -> "Sent to watch"
         SyncResult.NoWatchConnected -> "No watch connected. Codes will sync when it reconnects."
         SyncResult.WatchAppMissing -> "DashCode isn't installed on your watch yet"
+        SyncResult.WatchAppOutdated -> "Sent. Update DashCode on your watch to see icons."
         SyncResult.Failed -> "Couldn't reach the watch service on this phone"
     }
 }
