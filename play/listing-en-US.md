@@ -29,7 +29,7 @@ ON YOUR WEAR OS WATCH
 
 ON YOUR PHONE
 • Scan a QR code with the camera, or pull one out of a photo or screenshot
-• Add and delete codes
+• Add, edit, reorder and delete codes
 • Drag to put them in the order you want on your watch
 • See whether your codes reached your watch
 
@@ -48,3 +48,4 @@ DashCode redraws each QR code from its content, so it may look different from th
 • Add a code by scanning it with your phone's camera
 • Add a code from a photo or screenshot, and keep the icon in its middle
 • Codes on the watch cope better with glare
+• Tap a code to edit it, and drag its handle to reorder

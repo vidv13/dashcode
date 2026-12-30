@@ -3,6 +3,7 @@ package com.vidv13.dashcode.mobile.sync
 import android.content.Context
 import android.util.Log
 import com.google.android.gms.wearable.CapabilityClient
+import com.google.android.gms.wearable.Node
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import com.vidv13.dashcode.shared.CodeEntry
@@ -12,7 +13,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 
-enum class SyncResult { Sent, NoWatchConnected, WatchAppMissing, Failed }
+enum class SyncResult { Sent, NoWatchConnected, WatchAppMissing, WatchAppOutdated, Failed }
 
 interface WatchSync {
     suspend fun send(codes: List<CodeEntry>): SyncResult
@@ -28,13 +29,13 @@ class DataLayerWatchSync @Inject constructor(@ApplicationContext private val con
         Wearable.getDataClient(context).putDataItem(request).await()
 
         val nodes = Wearable.getNodeClient(context).connectedNodes.await()
-        val withApp = Wearable.getCapabilityClient(context)
-            .getCapability(SyncContract.WATCH_CAPABILITY, CapabilityClient.FILTER_REACHABLE)
-            .await()
-            .nodes
+        val withApp = nodesWith(SyncContract.WATCH_CAPABILITY)
+        val hasIcons = codes.any { it.icon != null }
         when {
             nodes.isEmpty() -> SyncResult.NoWatchConnected
             withApp.isEmpty() -> SyncResult.WatchAppMissing
+            hasIcons && !nodesWith(SyncContract.WATCH_ICONS_CAPABILITY).containsAll(withApp) ->
+                SyncResult.WatchAppOutdated
             else -> SyncResult.Sent
         }
     } catch (e: CancellationException) {
@@ -43,4 +44,9 @@ class DataLayerWatchSync @Inject constructor(@ApplicationContext private val con
         Log.w("WatchSync", "Sync to watch failed", e)
         SyncResult.Failed
     }
+
+    private suspend fun nodesWith(capability: String): Set<Node> = Wearable.getCapabilityClient(context)
+        .getCapability(capability, CapabilityClient.FILTER_REACHABLE)
+        .await()
+        .nodes
 }

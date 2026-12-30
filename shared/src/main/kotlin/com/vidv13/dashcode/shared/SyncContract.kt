@@ -8,8 +8,9 @@ object SyncContract {
     const val KEY_CODES = "codes"
     const val KEY_TIMESTAMP = "timestamp"
 
-    // Must match the capability declared in the watch app's res/values/wear.xml
+    // Must match the capabilities declared in the watch app's res/values/wear.xml
     const val WATCH_CAPABILITY = "dashcode_watch"
+    const val WATCH_ICONS_CAPABILITY = "dashcode_watch_icons"
 
     // Play services refuses data items over 100 KB
     private const val MAX_PAYLOAD_BYTES = 90_000

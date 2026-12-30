@@ -10,7 +10,12 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -18,7 +23,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.vidv13.dashcode.mobile.data.PhoneQrCodeStore
 import com.vidv13.dashcode.mobile.scan.DeviceQrSource
@@ -132,7 +136,7 @@ class ManageCodesOnPhoneTest {
         waitForText("ticket-42 ")
         enterName("Ticket")
         compose.onNodeWithText("Add").performClick()
-        waitForWatchToHave(listOf(CodeEntry("Ticket", "ticket-42 ", 0)))
+        waitForWatchToHave(listOf(CodeEntry("Ticket", "ticket-42 ", 0, scanned = true)))
     }
 
     @Test
@@ -154,7 +158,7 @@ class ManageCodesOnPhoneTest {
         waitForText(content)
         enterName("Pass")
         compose.onNodeWithText("Add").performClick()
-        waitForWatchToHave(listOf(CodeEntry("Pass", content, 0)))
+        waitForWatchToHave(listOf(CodeEntry("Pass", content, 0, scanned = true)))
     }
 
     @Test
@@ -181,7 +185,7 @@ class ManageCodesOnPhoneTest {
 
         enterName("Pass")
         compose.onNodeWithText("Add").performClick()
-        waitForWatchToHave(listOf(CodeEntry("Pass", "1234567890", 0, icon)))
+        waitForWatchToHave(listOf(CodeEntry("Pass", "1234567890", 0, icon, scanned = true)))
 
         openDialog()
         viewModel.readImage(photoOf("1234567890", icon = Color.rgb(255, 196, 37)))
@@ -211,6 +215,61 @@ class ManageCodesOnPhoneTest {
         waitForText("No QR code found in that image")
         viewModel.readImage(Uri.parse("file:///missing.png"))
         waitForText("Couldn't open that image")
+    }
+
+    @Test
+    fun `dragging the handle moves a code and the watch gets the new order`() {
+        listOf("First", "Second", "Third").forEach { viewModel.addCode(it, it.lowercase()) }
+        waitForText("Third")
+        val rowHeight = compose.onAllNodesWithContentDescription("Drag to reorder", useUnmergedTree = true).run {
+            this[1].fetchSemanticsNode().positionInRoot.y - this[0].fetchSemanticsNode().positionInRoot.y
+        }
+        compose.onAllNodesWithContentDescription("Drag to reorder", useUnmergedTree = true)[0].performTouchInput {
+            down(center)
+            advanceEventTime(800)
+            repeat(10) { moveBy(Offset(0f, rowHeight * 0.21f)) }
+            up()
+        }
+        waitForWatchToHave(
+            listOf(CodeEntry("Second", "second", 0), CodeEntry("Third", "third", 1), CodeEntry("First", "first", 2))
+        )
+        compose.onNodeWithText("Delete \"First\"?").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a typed code can be renamed and its content changed`() {
+        addThroughDialog("Gym", "gym-1")
+        waitForWatchToHave(listOf(CodeEntry("Gym", "gym-1", 0)))
+        waitForText("gym-1")
+        compose.onNodeWithText("gym-1").performClick()
+        waitForText("Edit QR code")
+        compose.onNodeWithText("Scan with camera").assertDoesNotExist()
+        compose.onNode(hasSetTextAction() and hasText("Gym")).performTextReplacement("New gym")
+        compose.onNode(hasSetTextAction() and hasText("gym-1")).performTextReplacement("gym-2")
+        compose.onNodeWithText("Save").performClick()
+        waitForWatchToHave(listOf(CodeEntry("New gym", "gym-2", 0)))
+    }
+
+    @Test
+    fun `a scanned code can only be renamed, and only the chosen copy changes`() {
+        cameraResult = QrResult.Found("ticket-42 ", "aWNvbg==")
+        repeat(2) {
+            viewModel.startDraft()
+            viewModel.scanWithCamera()
+            compose.waitForIdle()
+            viewModel.setDraftName("Ticket")
+            viewModel.saveDraft()
+            compose.waitForIdle()
+        }
+        val copy = CodeEntry("Ticket", "ticket-42 ", 0, "aWNvbg==", scanned = true)
+        waitForWatchToHave(listOf(copy, copy.copy(sortOrder = 1)))
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Ticket")[1].performClick()
+        waitForText("Scanned codes keep their original content")
+        compose.onNode(hasText("ticket-42 ") and hasText("QR content")).assertIsNotEnabled()
+        compose.onNode(hasSetTextAction() and hasText("Ticket")).performTextReplacement("Concert")
+        compose.onNodeWithText("Save").performClick()
+        waitForWatchToHave(listOf(copy, copy.copy(name = "Concert", sortOrder = 1)))
     }
 
     @Test

@@ -8,12 +8,15 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.asImageBitmap
 import java.util.Base64
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +46,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -55,6 +59,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -62,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -73,13 +79,20 @@ import kotlin.math.roundToInt
 
 @Composable
 fun QrCodeListScreen(modifier: Modifier = Modifier, viewModel: QrCodeViewModel = hiltViewModel()) {
-    val codes by viewModel.codes.collectAsStateWithLifecycle()
+    val savedCodes by viewModel.codes.collectAsStateWithLifecycle()
+    // Shows a new order straight away instead of jumping back until it is saved
+    var codes by remember(savedCodes) { mutableStateOf(savedCodes) }
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     var codeToDelete by remember { mutableStateOf<CodeEntry?>(null) }
     val listState = rememberLazyListState()
     var draggedIndex by remember { mutableStateOf<Int?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var rowHeight by remember { mutableIntStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    fun dropIndex(): Int? = draggedIndex?.let { from ->
+        if (rowHeight == 0) from else (from + (dragOffsetY / rowHeight).roundToInt()).coerceIn(0, codes.lastIndex)
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
@@ -120,32 +133,38 @@ fun QrCodeListScreen(modifier: Modifier = Modifier, viewModel: QrCodeViewModel =
                     .fillMaxSize()
                     .padding(padding)
             ) {
+                val from = draggedIndex
+                val target = dropIndex()
                 itemsIndexed(codes) { index, code ->
-                    val isDragged = draggedIndex == index
+                    val offsetY = when {
+                        from == null || target == null -> 0
+                        index == from -> dragOffsetY.roundToInt()
+                        index in (from + 1)..target -> -rowHeight
+                        index in target until from -> rowHeight
+                        else -> 0
+                    }
                     CodeItem(
                         code = code,
                         modifier = Modifier
-                            .zIndex(if (isDragged) 1f else 0f)
-                            .offset { IntOffset(0, if (isDragged) dragOffsetY.roundToInt() else 0) },
+                            .zIndex(if (index == from) 1f else 0f)
+                            .offset { IntOffset(0, offsetY) },
                         onDragStarted = {
-                            draggedIndex = index
                             dragOffsetY = 0f
+                            // Measured once here: reading layoutInfo while composing the list would never settle
+                            rowHeight = listState.layoutInfo.visibleItemsInfo.find { it.index == index }?.size ?: 0
+                            draggedIndex = index
                         },
                         onDrag = { delta -> dragOffsetY += delta },
                         onDragEnded = {
-                            val from = draggedIndex
-                            if (from != null && codes.isNotEmpty()) {
-                                val visibleItems = listState.layoutInfo.visibleItemsInfo
-                                val itemHeight = visibleItems.find { it.index == from }?.size?.toFloat()
-                                    ?: visibleItems.map { it.size }.average().toFloat().takeIf { it > 0.0 }
-                                    ?: 160f
-                                val to = (from + (dragOffsetY / itemHeight).roundToInt())
-                                    .coerceIn(0, codes.lastIndex)
-                                if (from != to) viewModel.reorderCodes(from, to)
+                            val to = dropIndex()
+                            if (to != null && to != index) {
+                                codes = codes.toMutableList().apply { add(to, removeAt(index)) }
+                                viewModel.reorderCodes(index, to)
                             }
                             draggedIndex = null
                             dragOffsetY = 0f
                         },
+                        onClick = { viewModel.startEditing(code) },
                         onLongClick = { codeToDelete = code }
                     )
                     HorizontalDivider()
@@ -176,6 +195,7 @@ private fun CodeItem(
     onDragStarted: () -> Unit,
     onDrag: (Float) -> Unit,
     onDragEnded: () -> Unit,
+    onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
     val codeType = detectCodeType(code.content)
@@ -186,8 +206,14 @@ private fun CodeItem(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .combinedClickable(onLongClick = onLongClick, onClick = {})
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .background(MaterialTheme.colorScheme.background)
+            .combinedClickable(
+                onClickLabel = "Edit",
+                onLongClickLabel = "Delete",
+                onLongClick = onLongClick,
+                onClick = onClick
+            )
+            .padding(end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -195,20 +221,23 @@ private fun CodeItem(
             imageVector = Icons.Default.DragHandle,
             contentDescription = "Drag to reorder",
             modifier = Modifier
-                .padding(end = 8.dp)
                 .pointerInput(Unit) {
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = { currentOnDragStarted() },
-                        onDrag = { change, dragAmount ->
-                            change.consume()
-                            currentOnDrag(dragAmount.y)
-                        },
-                        onDragEnd = { currentOnDragEnded() },
-                        onDragCancel = { currentOnDragEnded() }
-                    )
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        // Claims the touch at once, or holding still would open the row's delete dialog
+                        down.consume()
+                        currentOnDragStarted()
+                        verticalDrag(down.id) {
+                            currentOnDrag(it.positionChange().y)
+                            it.consume()
+                        }
+                        currentOnDragEnded()
+                    }
                 }
+                .padding(12.dp)
         )
-        Column(modifier = Modifier.weight(1f)) {
+        code.icon?.let { CodeIcon(it, contentDescription = "Icon of ${code.name}") }
+        Column(modifier = Modifier.weight(1f).padding(start = 8.dp, top = 12.dp, bottom = 12.dp)) {
             Text(text = code.name)
             Text(text = code.content, maxLines = 1)
         }
@@ -228,28 +257,30 @@ private fun AddCodeDialog(draft: Draft, viewModel: QrCodeViewModel) {
 
     AlertDialog(
         onDismissRequest = viewModel::discardDraft,
-        title = { Text("Add QR code") },
+        title = { Text(if (draft.editing == null) "Add QR code" else "Edit QR code") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                FilledTonalButton(
-                    onClick = viewModel::scanWithCamera,
-                    enabled = !draft.busy,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.QrCodeScanner, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Scan with camera")
+                if (draft.editing == null) {
+                    FilledTonalButton(
+                        onClick = viewModel::scanWithCamera,
+                        enabled = !draft.busy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.QrCodeScanner, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Scan with camera")
+                    }
+                    FilledTonalButton(
+                        onClick = { imagePicker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+                        enabled = !draft.busy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Image, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Choose an image")
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
-                FilledTonalButton(
-                    onClick = { imagePicker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
-                    enabled = !draft.busy,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.Image, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Choose an image")
-                }
-                Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = draft.name,
                     onValueChange = viewModel::setDraftName,
@@ -262,8 +293,18 @@ private fun AddCodeDialog(draft: Draft, viewModel: QrCodeViewModel) {
                     value = draft.content,
                     onValueChange = viewModel::setDraftContent,
                     label = { Text("QR content") },
+                    enabled = draft.contentEditable,
                     isError = problem != null,
-                    supportingText = { Text(problem ?: "Filled in when you scan, or type your own") },
+                    supportingText = {
+                        Text(
+                            when {
+                                problem != null -> problem
+                                draft.editing == null -> "Filled in when you scan, or type your own"
+                                draft.contentEditable -> "Changing this changes the QR code"
+                                else -> "Scanned codes keep their original content"
+                            }
+                        )
+                    },
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -271,7 +312,9 @@ private fun AddCodeDialog(draft: Draft, viewModel: QrCodeViewModel) {
             }
         },
         confirmButton = {
-            TextButton(onClick = viewModel::saveDraft, enabled = draft.canSave) { Text("Add") }
+            TextButton(onClick = viewModel::saveDraft, enabled = draft.canSave) {
+                Text(if (draft.editing == null) "Add" else "Save")
+            }
         },
         dismissButton = {
             TextButton(onClick = viewModel::discardDraft) { Text("Cancel") }
@@ -281,16 +324,21 @@ private fun AddCodeDialog(draft: Draft, viewModel: QrCodeViewModel) {
 
 @Composable
 private fun DraftIcon(icon: String, onRemove: () -> Unit) {
-    val image = remember(icon) {
-        val bytes = Base64.getDecoder().decode(icon)
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-    } ?: return
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Image(bitmap = image, contentDescription = "Icon from the image", modifier = Modifier.size(40.dp))
+        CodeIcon(icon, contentDescription = "Icon from the image")
         Spacer(Modifier.width(12.dp))
         Text("Shown in the code", modifier = Modifier.weight(1f))
         TextButton(onClick = onRemove) { Text("Remove") }
     }
+}
+
+@Composable
+private fun CodeIcon(icon: String, contentDescription: String) {
+    val image = remember(icon) {
+        val bytes = Base64.getDecoder().decode(icon)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    } ?: return
+    Image(bitmap = image, contentDescription = contentDescription, modifier = Modifier.size(40.dp))
 }
 
 @Composable
