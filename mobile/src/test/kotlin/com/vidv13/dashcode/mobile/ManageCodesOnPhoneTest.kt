@@ -8,9 +8,7 @@ import android.graphics.Paint
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.hasSetTextAction
@@ -317,13 +315,13 @@ class ManageCodesOnPhoneTest {
         viewModel.readImage(photoOf(content, icon = Color.rgb(255, 196, 37)))
         waitForPreview()
         compose.onNodeWithText("Remove icon").assertIsDisplayed()
-        val picture = preview().captureToImage().asAndroidBitmap()
+        val picture = pictureOfPreview()
         val beside = picture.getPixel((picture.width * 0.45f).toInt(), picture.height / 2)
         assertTrue(Color.red(beside) > 240 && Color.blue(beside) < 90)
         val framed = Bitmap.createBitmap(picture.width + 80, picture.height + 80, Bitmap.Config.ARGB_8888)
         Canvas(framed).apply {
             drawColor(Color.WHITE)
-            drawBitmap(picture.copy(Bitmap.Config.ARGB_8888, false), 40f, 40f, null)
+            drawBitmap(picture, 40f, 40f, null)
         }
         val file = File.createTempFile("preview", ".png")
         file.outputStream().use { framed.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -379,6 +377,7 @@ class ManageCodesOnPhoneTest {
     @Test
     fun `scrolling a long list shrinks the header and reaches the last code`() {
         repeat(12) { viewModel.addCode("Code $it", "content-$it") }
+        waitForWatchToHave(List(12) { CodeEntry("Code $it", "content-$it", it) })
         waitForText("content-0")
         val list = compose.onNode(hasScrollToIndexAction())
         val top = list.fetchSemanticsNode().boundsInRoot.top
@@ -465,6 +464,23 @@ class ManageCodesOnPhoneTest {
         compose.onNode(hasSetTextAction() and hasText("QR content", substring = true)).performTextInput(content)
 
     private fun preview() = compose.onNodeWithContentDescription("Preview of the QR code")
+
+    // captureToImage never finishes for windows other than the activity's
+    private fun pictureOfPreview(): Bitmap = compose.runOnIdle {
+        val window = ShadowDialog.getLatestDialog().window!!.decorView
+        val drawn = Bitmap.createBitmap(window.width, window.height, Bitmap.Config.ARGB_8888)
+        window.draw(Canvas(drawn))
+        drawn
+    }.let { drawn ->
+        val area = preview().fetchSemanticsNode().boundsInWindow
+        Bitmap.createBitmap(
+            drawn,
+            area.left.toInt(),
+            area.top.toInt(),
+            area.width.toInt(),
+            area.height.toInt()
+        )
+    }
 
     private fun waitForPreview() = compose.waitUntil(5_000) { preview().exists() }
 
