@@ -69,9 +69,10 @@ fun LandscapeHeader(scrollBehavior: TopAppBarScrollBehavior, onSync: () -> Unit)
             clipRect {
                 drawRect(Brush.verticalGradient(listOf(landscape.skyTop, landscape.skyBottom)))
                 val visible = 1f - state.collapsedFraction
+                val ridgeHeight = RidgeHeight.toPx()
                 withTransform({
-                    translate(top = size.height - RidgeHeight.toPx())
-                    scale(size.width / ICON_WIDTH, RidgeHeight.toPx() / (ICON_WIDTH - RIDGES_TOP), Offset.Zero)
+                    translate(top = size.height - ridgeHeight)
+                    scale(size.width / ICON_WIDTH, ridgeHeight / (ICON_WIDTH - RIDGES_TOP), Offset.Zero)
                     translate(top = -RIDGES_TOP)
                 }) {
                     drawPath(farRidge, landscape.farRidge, alpha = visible)
