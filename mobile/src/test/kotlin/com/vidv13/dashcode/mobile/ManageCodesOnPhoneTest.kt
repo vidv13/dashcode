@@ -23,6 +23,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -50,13 +51,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = android.app.Application::class)
+@Config(application = android.app.Application::class, qualifiers = "w390dp-h844dp-xhdpi")
 class ManageCodesOnPhoneTest {
 
     private class FakeWatch : WatchSync {
@@ -295,6 +297,74 @@ class ManageCodesOnPhoneTest {
     }
 
     @Test
+    fun `the QR code is previewed while typing, and not when it cannot be made`() {
+        openDialog()
+        waitForText("Your code appears here as you scan or type")
+        enterContent("gym-1")
+        waitForPreview()
+        compose.onNodeWithText("Your code appears here as you scan or type").assertDoesNotExist()
+        viewModel.setDraftContent("a".repeat(3_000))
+        compose.waitUntil(5_000) { !preview().exists() }
+        compose.onNodeWithText("Too long for a QR code").assertExists()
+    }
+
+    @Test
+    fun `the previewed code reads back as its content, with its icon in the middle`() {
+        val content = "https://example.com/pass?id=ABC-123&t=9"
+        openDialog()
+        viewModel.readImage(photoOf(content, icon = Color.rgb(255, 196, 37)))
+        waitForPreview()
+        compose.onNodeWithText("Remove icon").assertIsDisplayed()
+        val picture = pictureOfPreview()
+        val beside = picture.getPixel((picture.width * 0.45f).toInt(), picture.height / 2)
+        assertTrue(Color.red(beside) > 240 && Color.blue(beside) < 90)
+        val framed = Bitmap.createBitmap(picture.width + 80, picture.height + 80, Bitmap.Config.ARGB_8888)
+        Canvas(framed).apply {
+            drawColor(Color.WHITE)
+            drawBitmap(picture, 40f, 40f, null)
+        }
+        val file = File.createTempFile("preview", ".png")
+        file.outputStream().use { framed.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertEquals(content, (runBlocking { realSource.fromImage(Uri.fromFile(file)) } as QrResult.Found).content)
+
+        compose.onNodeWithText("Remove icon").performClick()
+        assertNull(viewModel.draft.value!!.icon)
+        waitForPreview()
+    }
+
+    @Test
+    fun `cancel closes the sheet without saving`() {
+        fillDialog("Gym", "gym-1")
+        compose.onNodeWithContentDescription("Cancel").performClick()
+        waitForText("No codes yet")
+        compose.onNodeWithText("Scan with camera").assertDoesNotExist()
+        assertTrue(watch.received.isEmpty())
+    }
+
+    @Test
+    fun `swiping the sheet away only works while nothing was entered`() {
+        fillDialog("Gym", "gym-1")
+        compose.onNodeWithText("Add QR code").performTouchInput { swipeDown(endY = bottom + 1_500f) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Add QR code").assertIsDisplayed()
+        assertEquals("gym-1", viewModel.draft.value?.content)
+
+        viewModel.setDraftName("")
+        viewModel.setDraftContent("")
+        compose.waitForIdle()
+        compose.onNodeWithText("Add QR code").performTouchInput { swipeDown(endY = bottom + 1_500f) }
+        compose.waitUntil(5_000) { viewModel.draft.value == null }
+    }
+
+    @Test
+    fun `the back button closes the sheet`() {
+        openDialog()
+        waitForText("Scan with camera")
+        compose.runOnUiThread { ShadowDialog.getLatestDialog().onBackPressed() }
+        compose.waitUntil(5_000) { viewModel.draft.value == null }
+    }
+
+    @Test
     fun `deleting the last code brings back the empty screen`() {
         waitForText("No codes yet")
         viewModel.addCode("Gym", "gym-1")
@@ -307,6 +377,7 @@ class ManageCodesOnPhoneTest {
     @Test
     fun `scrolling a long list shrinks the header and reaches the last code`() {
         repeat(12) { viewModel.addCode("Code $it", "content-$it") }
+        waitForWatchToHave(List(12) { CodeEntry("Code $it", "content-$it", it) })
         waitForText("content-0")
         val list = compose.onNode(hasScrollToIndexAction())
         val top = list.fetchSemanticsNode().boundsInRoot.top
@@ -386,8 +457,32 @@ class ManageCodesOnPhoneTest {
     private fun fillDialog(name: String, content: String) {
         openDialog()
         enterName(name)
-        compose.onNode(hasSetTextAction() and hasText("QR content", substring = true)).performTextInput(content)
+        enterContent(content)
     }
+
+    private fun enterContent(content: String) =
+        compose.onNode(hasSetTextAction() and hasText("QR content", substring = true)).performTextInput(content)
+
+    private fun preview() = compose.onNodeWithContentDescription("Preview of the QR code")
+
+    // captureToImage never finishes for windows other than the activity's
+    private fun pictureOfPreview(): Bitmap = compose.runOnIdle {
+        val window = ShadowDialog.getLatestDialog().window!!.decorView
+        val drawn = Bitmap.createBitmap(window.width, window.height, Bitmap.Config.ARGB_8888)
+        window.draw(Canvas(drawn))
+        drawn
+    }.let { drawn ->
+        val area = preview().fetchSemanticsNode().boundsInWindow
+        Bitmap.createBitmap(
+            drawn,
+            area.left.toInt(),
+            area.top.toInt(),
+            area.width.toInt(),
+            area.height.toInt()
+        )
+    }
+
+    private fun waitForPreview() = compose.waitUntil(5_000) { preview().exists() }
 
     private fun addThroughDialog(name: String, content: String) {
         fillDialog(name, content)

@@ -84,7 +84,7 @@ mobile/       — Companion phone app
   data/       — DataStore: stores codes as JSON list
   scan/       — QrSource: reads a QR code from the camera (Play services scanner) or an image (ZXing)
   sync/       — WatchSync: DataClient.putDataItem, reports whether the watch app is installed
-  ui/         — LazyColumn + FAB add dialog; every edit syncs, plus a manual Sync button
+  ui/         — LazyColumn of cards + bottom sheet to add and edit; theme/ has the colors; every edit syncs, plus a manual Sync button
 
 shared/       — Plain Kotlin: sync payload format, QR encoding and decoding, centre icon extraction, code type detection
 ```

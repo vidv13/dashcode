@@ -35,6 +35,14 @@ data class Draft(
 ) {
     val contentEditable = editing?.contentEditable ?: true
     val tooLong = content.isNotBlank() && QrEncoder.encode(content) == null
+
+    // Scanned content is kept exactly as is, so the watch shows the same data as the original code
+    val savedContent = if (scanned) content else content.trim()
+    val changed = if (editing == null) {
+        name.isNotBlank() || content.isNotBlank()
+    } else {
+        name != editing.name || content != editing.content || icon != editing.icon
+    }
     val canSave = name.isNotBlank() && content.isNotBlank() && !tooLong && !busy
 }
 
@@ -92,10 +100,9 @@ class QrCodeViewModel @Inject constructor(
     fun saveDraft() {
         val draft = _draft.value?.takeIf { it.canSave } ?: return
         _draft.value = null
-        // Scanned content is kept exactly as is, so the watch shows the same data as the original code
         val saved = CodeEntry(
             name = draft.name.trim(),
-            content = if (draft.scanned) draft.content else draft.content.trim(),
+            content = draft.savedContent,
             icon = draft.icon,
             scanned = draft.scanned
         )
