@@ -2,18 +2,11 @@
 
 package com.vidv13.dashcode.mobile.ui
 
-import android.graphics.BitmapFactory
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import java.util.Base64
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -22,34 +15,25 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -180,7 +164,7 @@ fun QrCodeListScreen(modifier: Modifier = Modifier, viewModel: QrCodeViewModel =
         }
     }
 
-    draft?.let { AddCodeDialog(it, viewModel) }
+    draft?.let { CodeSheet(it, viewModel) }
 
     codeToDelete?.let { code ->
         DeleteConfirmDialog(
@@ -206,7 +190,7 @@ private fun CodeItem(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    val icon = rememberIcon(code.icon)
+    val icon = remember(code.icon) { code.icon?.let(::decodeIcon) }
     val currentOnDragStarted by rememberUpdatedState(onDragStarted)
     val currentOnDrag by rememberUpdatedState(onDrag)
     val currentOnDragEnded by rememberUpdatedState(onDragEnded)
@@ -287,98 +271,6 @@ private fun TypeSymbol(type: CodeType) {
         contentAlignment = Alignment.Center
     ) {
         Icon(symbol, contentDescription = type.label, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-    }
-}
-
-@Composable
-private fun AddCodeDialog(draft: Draft, viewModel: QrCodeViewModel) {
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        uri?.let(viewModel::readImage)
-    }
-    val problem = if (draft.tooLong) "Too long for a QR code" else draft.error
-
-    AlertDialog(
-        onDismissRequest = viewModel::discardDraft,
-        title = { Text(if (draft.editing == null) "Add QR code" else "Edit QR code") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (draft.editing == null) {
-                    FilledTonalButton(
-                        onClick = viewModel::scanWithCamera,
-                        enabled = !draft.busy,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.QrCodeScanner, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Scan with camera")
-                    }
-                    FilledTonalButton(
-                        onClick = { imagePicker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
-                        enabled = !draft.busy,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.Image, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Choose an image")
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-                OutlinedTextField(
-                    value = draft.name,
-                    onValueChange = viewModel::setDraftName,
-                    label = { Text("Name (e.g. Gym card)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = draft.content,
-                    onValueChange = viewModel::setDraftContent,
-                    label = { Text("QR content") },
-                    enabled = draft.contentEditable,
-                    isError = problem != null,
-                    supportingText = {
-                        Text(
-                            when {
-                                problem != null -> problem
-                                draft.editing == null -> "Filled in when you scan, or type your own"
-                                draft.contentEditable -> "Changing this changes the QR code"
-                                else -> "Scanned codes keep their original content"
-                            }
-                        )
-                    },
-                    maxLines = 4,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                draft.icon?.let { DraftIcon(it, onRemove = viewModel::removeDraftIcon) }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = viewModel::saveDraft, enabled = draft.canSave) {
-                Text(if (draft.editing == null) "Add" else "Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = viewModel::discardDraft) { Text("Cancel") }
-        }
-    )
-}
-
-@Composable
-private fun DraftIcon(icon: String, onRemove: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        rememberIcon(icon)?.let { CodeIcon(it, contentDescription = "Icon from the image") }
-        Spacer(Modifier.width(12.dp))
-        Text("Shown in the code", modifier = Modifier.weight(1f))
-        TextButton(onClick = onRemove) { Text("Remove") }
-    }
-}
-
-@Composable
-private fun rememberIcon(icon: String?): ImageBitmap? = remember(icon) {
-    icon?.let {
-        val bytes = Base64.getDecoder().decode(it)
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
     }
 }
 
