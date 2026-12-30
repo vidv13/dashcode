@@ -11,15 +11,16 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import java.util.Base64
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.verticalDrag
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,29 +33,29 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,22 +67,34 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vidv13.dashcode.shared.CodeEntry
+import com.vidv13.dashcode.shared.CodeType
+import com.vidv13.dashcode.shared.describeContent
 import com.vidv13.dashcode.shared.detectCodeType
 import kotlin.math.roundToInt
+
+private val CardShape = RoundedCornerShape(20.dp)
+private val IconShape = RoundedCornerShape(14.dp)
+private val IconSize = 48.dp
 
 @Composable
 fun QrCodeListScreen(modifier: Modifier = Modifier, viewModel: QrCodeViewModel = hiltViewModel()) {
     val savedCodes by viewModel.codes.collectAsStateWithLifecycle()
     // Shows a new order straight away instead of jumping back until it is saved
-    var codes by remember(savedCodes) { mutableStateOf(savedCodes) }
+    var codes by remember(savedCodes) { mutableStateOf(savedCodes.orEmpty()) }
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     var codeToDelete by remember { mutableStateOf<CodeEntry?>(null) }
     val listState = rememberLazyListState()
@@ -89,6 +102,7 @@ fun QrCodeListScreen(modifier: Modifier = Modifier, viewModel: QrCodeViewModel =
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var rowHeight by remember { mutableIntStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     fun dropIndex(): Int? = draggedIndex?.let { from ->
         if (rowHeight == 0) from else (from + (dragOffsetY / rowHeight).roundToInt()).coerceIn(0, codes.lastIndex)
@@ -99,39 +113,32 @@ fun QrCodeListScreen(modifier: Modifier = Modifier, viewModel: QrCodeViewModel =
     }
 
     Scaffold(
-        modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = { Text("DashCode") },
-                actions = {
-                    IconButton(onClick = viewModel::syncNow) {
-                        Icon(Icons.Default.Sync, contentDescription = "Sync to watch")
-                    }
-                }
-            )
-        },
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = { LandscapeHeader(scrollBehavior, onSync = viewModel::syncNow) },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            FloatingActionButton(onClick = viewModel::startDraft) {
-                Icon(Icons.Default.Add, contentDescription = "Add QR code")
+            if (codes.isNotEmpty()) {
+                FloatingActionButton(
+                    onClick = viewModel::startDraft,
+                    containerColor = MaterialTheme.colorScheme.primary
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Add QR code")
+                }
             }
         }
     ) { padding ->
         if (codes.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("Tap + to add your first QR code")
+            if (savedCodes != null) {
+                EmptyCodes(onAdd = viewModel::startDraft, modifier = Modifier.padding(padding))
             }
         } else {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding)
+                    .padding(padding),
+                // Leaves room to scroll the last card clear of the add button
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)
             ) {
                 val from = draggedIndex
                 val target = dropIndex()
@@ -145,6 +152,7 @@ fun QrCodeListScreen(modifier: Modifier = Modifier, viewModel: QrCodeViewModel =
                     }
                     CodeItem(
                         code = code,
+                        dragged = index == from,
                         modifier = Modifier
                             .zIndex(if (index == from) 1f else 0f)
                             .offset { IntOffset(0, offsetY) },
@@ -167,7 +175,6 @@ fun QrCodeListScreen(modifier: Modifier = Modifier, viewModel: QrCodeViewModel =
                         onClick = { viewModel.startEditing(code) },
                         onLongClick = { codeToDelete = code }
                     )
-                    HorizontalDivider()
                 }
             }
         }
@@ -191,6 +198,7 @@ fun QrCodeListScreen(modifier: Modifier = Modifier, viewModel: QrCodeViewModel =
 @Composable
 private fun CodeItem(
     code: CodeEntry,
+    dragged: Boolean,
     modifier: Modifier = Modifier,
     onDragStarted: () -> Unit,
     onDrag: (Float) -> Unit,
@@ -198,7 +206,7 @@ private fun CodeItem(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    val codeType = detectCodeType(code.content)
+    val icon = rememberIcon(code.icon)
     val currentOnDragStarted by rememberUpdatedState(onDragStarted)
     val currentOnDrag by rememberUpdatedState(onDrag)
     val currentOnDragEnded by rememberUpdatedState(onDragEnded)
@@ -206,20 +214,45 @@ private fun CodeItem(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            // Inside the row, so that the measured row height covers the gap between cards
+            .padding(vertical = 5.dp)
+            .shadow(if (dragged) 8.dp else 0.dp, CardShape)
+            .clip(CardShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .combinedClickable(
                 onClickLabel = "Edit",
                 onLongClickLabel = "Delete",
                 onLongClick = onLongClick,
                 onClick = onClick
             )
-            .padding(end = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+            .padding(start = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        if (icon == null) {
+            TypeSymbol(detectCodeType(code.content))
+        } else {
+            CodeIcon(icon, contentDescription = "Icon of ${code.name}")
+        }
+        Column(modifier = Modifier.weight(1f).padding(start = 14.dp, top = 14.dp, bottom = 14.dp)) {
+            Text(
+                text = code.name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = describeContent(code.content),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
         Icon(
             imageVector = Icons.Default.DragHandle,
             contentDescription = "Drag to reorder",
+            tint = MaterialTheme.colorScheme.outline,
             modifier = Modifier
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -234,17 +267,26 @@ private fun CodeItem(
                         currentOnDragEnded()
                     }
                 }
-                .padding(12.dp)
+                .padding(horizontal = 12.dp, vertical = 16.dp)
         )
-        code.icon?.let { CodeIcon(it, contentDescription = "Icon of ${code.name}") }
-        Column(modifier = Modifier.weight(1f).padding(start = 8.dp, top = 12.dp, bottom = 12.dp)) {
-            Text(text = code.name)
-            Text(text = code.content, maxLines = 1)
-        }
-        SuggestionChip(
-            onClick = {},
-            label = { Text(codeType.label) }
-        )
+    }
+}
+
+@Composable
+private fun TypeSymbol(type: CodeType) {
+    val symbol = when (type) {
+        CodeType.Url -> Icons.Default.Link
+        CodeType.Wifi -> Icons.Default.Wifi
+        CodeType.Text -> Icons.AutoMirrored.Filled.Notes
+    }
+    Box(
+        modifier = Modifier
+            .size(IconSize)
+            .clip(IconShape)
+            .background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(symbol, contentDescription = type.label, tint = MaterialTheme.colorScheme.onPrimaryContainer)
     }
 }
 
@@ -325,7 +367,7 @@ private fun AddCodeDialog(draft: Draft, viewModel: QrCodeViewModel) {
 @Composable
 private fun DraftIcon(icon: String, onRemove: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        CodeIcon(icon, contentDescription = "Icon from the image")
+        rememberIcon(icon)?.let { CodeIcon(it, contentDescription = "Icon from the image") }
         Spacer(Modifier.width(12.dp))
         Text("Shown in the code", modifier = Modifier.weight(1f))
         TextButton(onClick = onRemove) { Text("Remove") }
@@ -333,12 +375,21 @@ private fun DraftIcon(icon: String, onRemove: () -> Unit) {
 }
 
 @Composable
-private fun CodeIcon(icon: String, contentDescription: String) {
-    val image = remember(icon) {
-        val bytes = Base64.getDecoder().decode(icon)
+private fun rememberIcon(icon: String?): ImageBitmap? = remember(icon) {
+    icon?.let {
+        val bytes = Base64.getDecoder().decode(it)
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-    } ?: return
-    Image(bitmap = image, contentDescription = contentDescription, modifier = Modifier.size(40.dp))
+    }
+}
+
+@Composable
+private fun CodeIcon(image: ImageBitmap, contentDescription: String) {
+    Image(
+        bitmap = image,
+        contentDescription = contentDescription,
+        // Icons can be see-through, and are cut out of codes that are usually on white
+        modifier = Modifier.size(IconSize).clip(IconShape).background(Color.White)
+    )
 }
 
 @Composable

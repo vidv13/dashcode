@@ -73,4 +73,14 @@ class SharedTest {
         assertEquals(CodeType.Wifi, detectCodeType("WIFI:S:net;;"))
         assertEquals(CodeType.Text, detectCodeType("12345"))
     }
+
+    @Test
+    fun `content is described in plain words without the WiFi password`() {
+        assertEquals("example.com/member", describeContent("https://example.com/member/"))
+        assertEquals("12345", describeContent("12345"))
+        assertEquals("Network: Guest", describeContent("WIFI:T:WPA;S:Guest;P:secret;;"))
+        assertEquals("Network: Guest", describeContent("""WIFI:P:a\;S:secret;S:Guest;;"""))
+        assertEquals("Network: A;B", describeContent("""WIFI:S:A\;B;;"""))
+        assertEquals("WiFi network", describeContent("WIFI:P:secret;;"))
+    }
 }

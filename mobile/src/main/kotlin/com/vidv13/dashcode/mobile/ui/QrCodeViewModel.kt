@@ -45,8 +45,9 @@ class QrCodeViewModel @Inject constructor(
     private val qrSource: QrSource
 ) : ViewModel() {
 
-    val codes: StateFlow<List<CodeEntry>> = store.codes
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** Null until the saved codes are read, so the empty screen does not flash on launch. */
+    val codes: StateFlow<List<CodeEntry>?> = store.codes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val messageChannel = Channel<String>(Channel.CONFLATED)
     val messages: Flow<String> = messageChannel.receiveAsFlow()

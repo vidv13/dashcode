@@ -7,7 +7,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
 import androidx.activity.ComponentActivity
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.geometry.Offset
@@ -16,12 +16,15 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.vidv13.dashcode.mobile.data.PhoneQrCodeStore
@@ -32,6 +35,7 @@ import com.vidv13.dashcode.mobile.sync.SyncResult
 import com.vidv13.dashcode.mobile.sync.WatchSync
 import com.vidv13.dashcode.mobile.ui.QrCodeListScreen
 import com.vidv13.dashcode.mobile.ui.QrCodeViewModel
+import com.vidv13.dashcode.mobile.ui.theme.DashCodeTheme
 import com.vidv13.dashcode.shared.CodeEntry
 import com.vidv13.dashcode.shared.QrEncoder
 import kotlinx.coroutines.flow.first
@@ -81,7 +85,7 @@ class ManageCodesOnPhoneTest {
         runBlocking { store.update { emptyList() } }
         viewModel = QrCodeViewModel(store, watch, qrSource)
         compose.setContent {
-            MaterialTheme { QrCodeListScreen(viewModel = viewModel) }
+            DashCodeTheme { QrCodeListScreen(viewModel = viewModel) }
         }
     }
 
@@ -279,6 +283,39 @@ class ManageCodesOnPhoneTest {
         compose.onNodeWithText("Add").assertIsNotEnabled()
     }
 
+    @Test
+    fun `the list describes codes in plain words and hides the WiFi password`() {
+        viewModel.addCode("Home", "WIFI:T:WPA;S:Our house;P:secret-password;;")
+        viewModel.addCode("Site", "https://example.com/work")
+        waitForText("Network: Our house")
+        waitForText("example.com/work")
+        compose.onNodeWithText("secret-password", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("WiFi").assertIsDisplayed()
+        compose.onNodeWithContentDescription("URL").assertIsDisplayed()
+    }
+
+    @Test
+    fun `deleting the last code brings back the empty screen`() {
+        waitForText("No codes yet")
+        viewModel.addCode("Gym", "gym-1")
+        waitForText("gym-1")
+        compose.onNodeWithText("No codes yet").assertDoesNotExist()
+        viewModel.deleteCode(CodeEntry("Gym", "gym-1", 0))
+        waitForText("No codes yet")
+    }
+
+    @Test
+    fun `scrolling a long list shrinks the header and reaches the last code`() {
+        repeat(12) { viewModel.addCode("Code $it", "content-$it") }
+        waitForText("content-0")
+        val list = compose.onNode(hasScrollToIndexAction())
+        val top = list.fetchSemanticsNode().boundsInRoot.top
+        repeat(6) { list.performTouchInput { swipeUp() } }
+        waitForText("content-11")
+        assertTrue(list.fetchSemanticsNode().boundsInRoot.top < top)
+        compose.onNodeWithContentDescription("Sync to watch").assertIsDisplayed()
+    }
+
     private fun photoOf(
         content: String?,
         dark: Int = Color.BLACK,
@@ -334,7 +371,14 @@ class ManageCodesOnPhoneTest {
         return Uri.fromFile(file)
     }
 
-    private fun openDialog() = compose.onNodeWithContentDescription("Add QR code").performClick()
+    private fun openDialog() {
+        val firstCode = compose.onNodeWithText("Add your first code")
+        val anotherCode = compose.onNodeWithContentDescription("Add QR code")
+        compose.waitUntil(5_000) { firstCode.exists() || anotherCode.exists() }
+        if (firstCode.exists()) firstCode.performScrollTo().performClick() else anotherCode.performClick()
+    }
+
+    private fun SemanticsNodeInteraction.exists() = runCatching { assertExists() }.isSuccess
 
     private fun enterName(name: String) =
         compose.onNode(hasSetTextAction() and hasText("Name", substring = true)).performTextInput(name)
